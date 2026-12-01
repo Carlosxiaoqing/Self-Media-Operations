@@ -8,7 +8,7 @@ case "${1:-help}" in
   logs)    journalctl -u smo -n "${2:-100}" --no-pager ;;
   restart) sudo systemctl restart smo && echo "已重启" ;;
   update)  sudo bash "$APP/deploy/install.sh" ;;   # 重新拉取最新代码；配置直接回车保持不变
-  check)   sudo -u smo "$APP/.venv/bin/python" -m app.services.deepseek ;;
+  check)   cd "$APP" && sudo -u smo "$APP/.venv/bin/python" -m app.services.deepseek ;;   # 需在程序目录下运行，才能读到 .env
   cert)
     D=$(sudo bash -c "grep -E '^SMO_DOMAIN=' $APP/.env | cut -d= -f2-")
     if sudo grep -q '^SMO_WEB=caddy' "$APP/.env"; then

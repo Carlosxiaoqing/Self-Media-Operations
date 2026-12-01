@@ -272,7 +272,7 @@ fi
 install -m 755 "$APP/deploy/smo" /usr/local/bin/smo
 
 say "第 8 步：检查 AI 和配音"
-[ -n "${SMO_SKIP_CHECK:-}" ] || sudo -u smo "$APP/.venv/bin/python" -m app.services.deepseek || true
+[ -n "${SMO_SKIP_CHECK:-}" ] || (cd "$APP" && sudo -u smo "$APP/.venv/bin/python" -m app.services.deepseek) || true
 
 URL="http://$DOMAIN"; [ "$HTTPS" = yes ] && URL="https://$DOMAIN"
 cat <<EOF
