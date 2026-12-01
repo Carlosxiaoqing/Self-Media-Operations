@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# 自媒体工作台管理命令（由 deploy/install.sh 安装到 /usr/local/bin/smo）
+set -e
+APP=/opt/smo
+
+case "${1:-help}" in
+  status)  systemctl status smo --no-pager -l | head -15 ;;
+  logs)    journalctl -u smo -n "${2:-100}" --no-pager ;;
+  restart) sudo systemctl restart smo && echo "已重启" ;;
+  update)  sudo bash "$APP/deploy/install.sh" ;;   # 重新拉取最新代码；配置直接回车保持不变
+  check)   sudo -u smo "$APP/.venv/bin/python" -m app.services.deepseek ;;
+  cert)
+    D=$(sudo bash -c "grep -E '^SMO_DOMAIN=' $APP/.env | cut -d= -f2-")
+    E=$(sudo bash -c "grep -E '^SMO_CERT_EMAIL=' $APP/.env | cut -d= -f2-")
+    sudo certbot --nginx -d "$D" -m "$E" --agree-tos --non-interactive --redirect --keep-until-expiring && echo "✅ https://$D"
+    ;;
+  env)     sudo ${EDITOR:-nano} "$APP/.env" && sudo systemctl restart smo && echo "已保存并重启" ;;
+  *)
+    cat <<EOF
+用法：smo <命令>
+  status    查看运行状态
+  logs [N]  查看最近 N 行日志（默认 100）
+  restart   重启工作台
+  update    更新到最新代码
+  check     检查 DeepSeek 联网搜索、看图等能力是否可用
+  cert      重新申请 HTTPS 证书（域名解析/防火墙改好后用）
+  env       编辑配置（.env），保存后自动重启
+EOF
+    ;;
+esac

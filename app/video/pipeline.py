@@ -125,7 +125,7 @@ def _background_input(bg: Path | None, w: int, h: int, total: float) -> list[str
     if bg is None:
         # 没有素材时用深色渐变底，方便先看效果
         return ["-f", "lavfi", "-i",
-                f"gradients=s={w}x{h}:c0=0x101828:c1=0x1d2b53:x0=0:y0=0:x1={w}:y1={h}:d={total:.2f}:r=30"]
+                f"color=c=0x16213e:s={w}x{h}:d={total:.2f}:r=30"]  # 纯色（兼容 ffmpeg 4.4）
     ext = bg.suffix.lower()
     if ext in VIDEO_EXT:
         return ["-stream_loop", "-1", "-i", str(bg.resolve())]

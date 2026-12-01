@@ -154,10 +154,12 @@ def home(request: Request, session: Session = Depends(get_session)):
 
     if settings.ai_backend == "claude_code":
         engine_info = ("Claude Code（你的 Claude 订阅）", claude_code.available())
+    elif settings.ai_backend == "deepseek":
+        engine_info = (f"DeepSeek（{settings.deepseek_model}）", bool(settings.deepseek_api_key))
     else:
         engine_info = ("Claude API（API Key，按量计费）", bool(__import__("os").getenv("ANTHROPIC_API_KEY")))
     return render(request, "home.html", profile=get_profile(session), counts=counts, recent=recent,
-                  engine_info=engine_info)
+                  engine_info=engine_info, settings=settings)
 
 
 @app.post("/profile")

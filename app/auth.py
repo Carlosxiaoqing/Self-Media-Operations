@@ -25,6 +25,7 @@ from app.config import settings
 COOKIE = "smo_session"
 MAX_AGE = 30 * 24 * 3600
 PUBLIC_PATHS = ("/login", "/static/")
+TOKEN_PATHS = ("/api/capture", "/api/ping")  # 浏览器插件凭口令访问，只限这两个接口
 PROXY_HEADERS = ("cf-connecting-ip", "cf-ray", "x-forwarded-for", "x-real-ip", "forwarded")
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 
@@ -106,6 +107,10 @@ async def middleware(request: Request, call_next):
     if not settings.password:
         return HTMLResponse(NO_PASSWORD_PAGE, status_code=403)
     if valid_token(request.cookies.get(COOKIE)):
+        return await call_next(request)
+    token = request.headers.get("x-smo-token", "")
+    if (path in TOKEN_PATHS and settings.capture_token and token
+            and hmac.compare_digest(token.encode(), settings.capture_token.encode())):
         return await call_next(request)
     if path.startswith("/api/"):
         return HTMLResponse("unauthorized", status_code=401)

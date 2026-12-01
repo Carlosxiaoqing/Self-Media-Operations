@@ -80,3 +80,17 @@ def test_stale_task_marked_failed(client):
         s.commit()
         t = tasks.latest(s, "script:1")
         assert t.status == "failed" and "中断" in t.error
+
+
+def test_capture_token_only_opens_capture_api(client, monkeypatch, load):
+    monkeypatch.setattr(settings, "password", "pw")
+    monkeypatch.setattr(settings, "capture_token", "tok-123")
+    good = {**CF, "x-smo-token": "tok-123"}
+    assert client.get("/api/ping", headers=good).status_code == 200
+    r = client.post("/api/capture", headers=good, json={"url": "https://www.douyin.com/aweme/v1/web/aweme/post/",
+                                                        "payload": load("douyin_post.json")})
+    assert r.status_code == 200 and r.json()["works_new"] == 2
+    assert client.get("/api/ping", headers={**CF, "x-smo-token": "wrong"}).status_code == 401
+    assert client.get("/works", headers=good, follow_redirects=False).status_code == 303   # 口令不能访问页面
+    monkeypatch.setattr(settings, "capture_token", "")
+    assert client.get("/api/ping", headers={**CF, "x-smo-token": ""}).status_code == 401

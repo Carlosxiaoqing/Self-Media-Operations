@@ -1,7 +1,7 @@
-const DEFAULTS = { backend: "http://127.0.0.1:8000", enabled: true, stats: { works: 0, comments: 0, errors: 0 } };
+const DEFAULTS = { backend: "http://127.0.0.1:8000", token: "", enabled: true, stats: { works: 0, comments: 0, errors: 0 } };
 
 async function getState() {
-  return Object.assign({}, DEFAULTS, await chrome.storage.local.get(["backend", "enabled", "stats"]));
+  return Object.assign({}, DEFAULTS, await chrome.storage.local.get(["backend", "token", "enabled", "stats"]));
 }
 
 async function bump(stats, delta) {
@@ -20,7 +20,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     try {
       const res = await fetch(`${state.backend}/api/capture`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-SMO-Token": state.token || "" },
         body: JSON.stringify({ url: msg.url, payload: msg.payload, page_url: msg.page_url }),
       });
       const data = await res.json();

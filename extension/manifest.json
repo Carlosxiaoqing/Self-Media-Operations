@@ -1,23 +1,47 @@
 {
   "manifest_version": 3,
   "name": "自媒体工作台 · 采集助手",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "浏览抖音/小红书时，把页面已加载的作品、评论、账号数据同步到本地工作台。",
-  "permissions": ["storage"],
-  "host_permissions": ["http://127.0.0.1:8000/*", "http://localhost:8000/*"],
-  "background": { "service_worker": "background.js" },
-  "action": { "default_popup": "popup.html", "default_title": "采集助手" },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "采集助手"
+  },
   "content_scripts": [
     {
-      "matches": ["https://www.douyin.com/*", "https://www.xiaohongshu.com/*"],
-      "js": ["inject.js"],
+      "matches": [
+        "https://www.douyin.com/*",
+        "https://www.xiaohongshu.com/*"
+      ],
+      "js": [
+        "inject.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": ["https://www.douyin.com/*", "https://www.xiaohongshu.com/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://www.douyin.com/*",
+        "https://www.xiaohongshu.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_start"
     }
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
   ]
 }

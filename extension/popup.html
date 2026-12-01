@@ -8,7 +8,8 @@ input[type=text]{width:100%;box-sizing:border-box;padding:4px}button{margin-top:
 <div class="row"><span>新采集评论</span><b id="comments">0</b></div>
 <div class="row"><span>发送失败</span><b id="errors">0</b></div>
 <p><label><input type="checkbox" id="enabled"> 开启采集</label></p>
-<label>工作台地址<input type="text" id="backend"></label>
+<label>工作台地址<input type="text" id="backend" placeholder="https://studio.你的域名.com"></label>
+<label>口令（连接服务器时填写，在工作台首页查看）<input type="text" id="token"></label>
 <button id="save">保存</button> <button id="reset">计数清零</button> <button id="open">打开工作台</button>
 <p style="color:#6b7280">用法：正常浏览抖音/小红书，打开作品详情、展开并滚动评论区、进入作者主页，页面加载到的数据会自动同步。</p>
 <script src="popup.js"></script></body></html>

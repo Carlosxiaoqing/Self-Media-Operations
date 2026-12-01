@@ -3,6 +3,7 @@
 两种接入方式（.env 里的 SMO_AI_BACKEND）：
 - claude_code（默认）：调用本机 Claude Code，用你的 Claude 订阅，见 claude_code.py
 - api：直接调 Claude API，需要 ANTHROPIC_API_KEY，按 token 计费
+- deepseek：DeepSeek API（国内服务器用），需要 DEEPSEEK_API_KEY，见 deepseek.py
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import anthropic
 
 from app.config import settings
 from app.models import Comment, Profile, Work
-from app.services import claude_code
+from app.services import claude_code, deepseek
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
@@ -82,6 +83,18 @@ def _text(resp) -> str:
 def structured(system: str, user: str, schema: dict, effort: str = "medium", max_tokens: int = 16000,
                images: list[Path] | None = None) -> dict:
     """images：需要模型看的图片。Claude Code 方式下让它用 Read 工具读取（只开放图片所在目录）。"""
+    if settings.ai_backend == "deepseek":
+        try:
+            try:
+                return deepseek.structured(system, user, _strict(schema), images=images)
+            except deepseek.Unsupported:
+                if not images:
+                    raise
+                # 模型不支持看图：去掉图片，只根据文字信息完成
+                return deepseek.structured(system, user + "\n\n（注意：你看不到缩略图，请根据素材说明和文件名判断。）",
+                                           _strict(schema))
+        except deepseek.DeepSeekError as e:
+            raise AIError(str(e)) from e
     if settings.ai_backend == "claude_code":
         read_dir = str(Path(images[0]).parent.resolve()) if images else None
         try:
@@ -211,6 +224,14 @@ def hot_topics(profile: Profile, query: str, days: int = 7) -> dict:
             text = claude_code.text(prompt, web=True)
         except claude_code.ClaudeCodeError as e:
             raise AIError(str(e)) from e
+    elif settings.ai_backend == "deepseek":
+        try:
+            text = deepseek.web_search_text(prompt)
+        except deepseek.Unsupported as e:
+            raise AIError("当前 DeepSeek 模型/账号不支持联网搜索，热点检索暂时用不了。"
+                          "可在 .env 里把 SMO_DEEPSEEK_MODEL 换成支持联网搜索的模型后重启") from e
+        except deepseek.DeepSeekError as e:
+            raise AIError(str(e)) from e
     else:
         text = _hot_topics_api(prompt)
     return _parse_hot(text)
@@ -307,7 +328,7 @@ def plan_shots(sentences: list[str], materials: list) -> list[dict]:
         mat_lines.append(desc)
     user = (
         f"口播文案（按句编号）：\n{sent_lines}\n\n"
-        f"可用素材（先逐个查看对应的缩略图文件，理解每个素材的内容）：\n" + "\n".join(mat_lines) + "\n\n"
+        f"可用素材（如果能看到缩略图，先逐个查看，理解每个素材的内容）：\n" + "\n".join(mat_lines) + "\n\n"
         "请为每一句选择最贴合的素材画面：讲到具体操作时配对应的操作画面，开头钩子配最吸引人的画面；"
         "视频素材用 start 指定从哪一秒开始（参考缩略图上的时间戳）；"
         "同一素材连续几句讲同一件事时可以连用；避免整条视频只用一个素材。"

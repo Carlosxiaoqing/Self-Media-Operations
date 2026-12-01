@@ -24,6 +24,7 @@
 <li><b>文案 → 视频</b>：选题生成口播稿，用克隆声音配音，自动出抖音/小红书两版视频。</li>
 <li><b>精修发布</b>：下载视频和 SRT 字幕，在剪映里微调，发布时勾选「AI 生成内容」声明。</li>
 </ol>
+{% if settings.capture_token and request.cookies.get('smo_session') %}<p class="small">浏览器插件连接服务器：工作台地址填 <code>{{ request.base_url }}</code>，口令填 <code>{{ settings.capture_token }}</code></p>{% endif %}
 <h3>最近采集</h3>
 <table>{% for w in recent %}<tr><td>{{ pf(w.platform) }}</td><td><a href="/works/{{ w.id }}">{{ (w.title or w.desc)[:30] or w.work_id }}</a></td><td class="num">{{ num(w.likes) }}赞</td></tr>
 {% else %}<tr><td class="muted">还没有数据，先装插件去刷一刷吧</td></tr>{% endfor %}</table>
