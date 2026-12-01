@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.video.subtitles import (Segment, build_ass, build_srt, proportional_segments, refine_segments,
-                                 split_sentences)
+                                 split_script)
 from app.video.tts import TTSProvider
 
 FORMATS = {
@@ -22,7 +22,6 @@ FORMATS = {
 }
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
-GAP = 0.15  # 句间停顿（秒）
 
 
 class PipelineError(RuntimeError):
@@ -38,7 +37,7 @@ def run(cmd: list[str], cwd: Path | None = None) -> str:
 
 def duration(path: Path) -> float:
     out = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)])
-    return float(json.loads(out)["format"]["duration"])
+    return float(json.loads(out).get("format", {}).get("duration") or 0.0)
 
 
 def _normalize_wav(src: Path, dst: Path) -> Path:
@@ -46,23 +45,41 @@ def _normalize_wav(src: Path, dst: Path) -> Path:
     return dst
 
 
-def synthesize_script(sentences: list[str], provider: TTSProvider, workdir: Path,
+def trim_edges(src: Path, dst: Path, threshold_db: int = -50) -> Path:
+    """去掉单句配音首尾自带的静音，这样句间停顿完全由我们控制。"""
+    edge = f"silenceremove=start_periods=1:start_silence=0.05:start_threshold={threshold_db}dB"
+    run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src),
+         "-af", f"{edge},areverse,{edge},areverse", "-ar", "44100", "-ac", "1", str(dst)])
+    return dst
+
+
+def _silence(path: Path, seconds: float) -> Path:
+    if not path.exists():
+        run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
+             "-t", f"{seconds:.2f}", str(path)])
+    return path
+
+
+def synthesize_script(units: list[tuple[str, float]], provider: TTSProvider, workdir: Path,
                       log=print) -> tuple[Path, list[Segment]]:
-    """逐句配音再拼接。每句单独合成的好处：时间轴精确、某句不满意可以单独重做。"""
+    """逐句配音再拼接，句间插入按标点/段落计算好的停顿。
+
+    每句单独合成的好处：时间轴精确（直接用作字幕时间）、停顿可控、某句不满意可以单独重做。
+    """
     parts_dir = workdir / "tts"
     parts_dir.mkdir(exist_ok=True)
-    silence = parts_dir / "gap.wav"
-    run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
-         "-t", f"{GAP}", str(silence)])
     concat_list, segments, t = [], [], 0.0
-    for i, sent in enumerate(sentences):
-        log(f"配音 {i + 1}/{len(sentences)}：{sent}")
+    for i, (sent, pause) in enumerate(units):
+        log(f"配音 {i + 1}/{len(units)}：{sent}")
         raw = provider.synthesize(sent, parts_dir / f"{i:03d}_raw.wav")
-        wav = _normalize_wav(raw, parts_dir / f"{i:03d}.wav")
+        wav = trim_edges(raw, parts_dir / f"{i:03d}.wav")
         d = duration(wav)
+        if d < 0.05:  # 极端情况下整段被当成静音裁掉，退回未裁剪版本
+            wav = _normalize_wav(raw, wav)
+            d = duration(wav)
         segments.append(Segment(t, t + d, sent))
-        t += d + GAP
-        concat_list += [wav, silence]
+        t += d + pause
+        concat_list += [wav, _silence(parts_dir / f"gap_{int(pause * 100)}.wav", pause)]
     list_file = parts_dir / "list.txt"
     list_file.write_text("".join(f"file '{p.name}'\n" for p in concat_list), encoding="utf-8")
     voice = workdir / "voice.wav"
@@ -147,12 +164,13 @@ def compose(voice: Path, segments: list[Segment], background: Path | None, out: 
 def produce(workdir: Path, *, script_text: str = "", recording: Path | None = None,
             provider: TTSProvider | None = None, background: Path | None = None,
             opts: ComposeOptions | None = None, formats: tuple[str, ...] = ("douyin", "xhs"),
-            log=print) -> dict[str, str]:
+            pace: str = "natural", log=print) -> dict[str, str]:
     """完整流程，返回各产物路径。"""
     workdir.mkdir(parents=True, exist_ok=True)
     opts = opts or ComposeOptions()
     # 配音按整句（最长 40 字）合成，语气更自然；字幕再细分成短行
-    sentences = split_sentences(script_text, max_len=40) if script_text else []
+    units = split_script(script_text, pace=pace) if script_text else []
+    sentences = [u[0] for u in units]
 
     if recording is not None:
         log("录音模式：去除停顿")
@@ -168,7 +186,7 @@ def produce(workdir: Path, *, script_text: str = "", recording: Path | None = No
             raise PipelineError("文案为空")
         if provider is None:
             raise PipelineError("未配置配音方式")
-        voice, segments = synthesize_script(sentences, provider, workdir, log=log)
+        voice, segments = synthesize_script(units, provider, workdir, log=log)
     segments = refine_segments(segments)
 
     (workdir / "subtitles.srt").write_text(build_srt(segments), encoding="utf-8")

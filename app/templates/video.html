@@ -4,13 +4,20 @@
 <input type="hidden" name="topic_id" value="{{ topic.id if topic else 0 }}">
 <div class="two"><div>
 <label>顶部标题（封面大字）<input name="title" value="{{ prefill.title }}" style="width:100%"></label>
-<label>口播文案（一行一句，或整段粘贴自动断句）<textarea name="script_text" rows="12">{{ prefill.script }}</textarea></label>
+<label>口播文案（整段粘贴会自动断句；空一行 = 换段落，停顿更长）<textarea name="script_text" rows="14">{{ prefill.script }}</textarea></label>
 </div><div>
-<p><b>配音方式</b></p>
-<label><input type="radio" name="voice_mode" value="clone" checked> 克隆我的声音（AI 配音）</label>
-<select name="tts_provider"><option value="">默认（{{ settings.tts_provider }}）</option><option value="gpt_sovits">GPT-SoVITS</option><option value="dummy">占位音（无需显卡，先看效果）</option></select><br>
-<label><input type="radio" name="voice_mode" value="recording"> 用我自己的录音（自动去停顿）</label>
-<label class="small">录音文件 <input type="file" name="recording" accept="audio/*,video/*"></label>
+<p><b>配音</b></p>
+<label><input type="radio" name="voice_mode" value="clone" checked> 用我的声音 AI 配音</label>
+{% if voices %}<select name="voice_ref">{% for v in voices %}<option value="{{ v.id }}" {{ 'selected' if default_voice and v.id == default_voice.id }}>{{ v.name }}</option>{% endfor %}</select>
+{% else %}<span class="small status-failed">还没有音色，<a href="/voice">先去录一段声音</a></span>{% endif %}
+<div class="filters" style="margin:6px 0 6px 22px">
+<label>语速<select name="speech_rate">{% for r in [0.9, 1.0, 1.1, 1.15, 1.2] %}<option value="{{ r }}" {{ 'selected' if r == 1.1 }}>{{ r }}x</option>{% endfor %}</select></label>
+<label>停顿节奏<select name="pace"><option value="tight">紧凑（快节奏）</option><option value="natural" selected>自然</option><option value="relaxed">舒缓（讲解类）</option></select></label>
+<label>引擎<select name="tts_provider"><option value="">默认（{{ settings.tts_provider }}）</option><option value="cosyvoice">阿里云 CosyVoice</option><option value="dummy">占位音（不花钱，先看画面）</option></select></label>
+</div>
+<p class="muted small" style="margin-left:22px">停顿规则：句号、问号、感叹号后自然停顿；<b>空一行</b>表示换段，停得更久；第一句（钩子）后多留半拍。想在句中停一下就加逗号。</p>
+<label><input type="radio" name="voice_mode" value="recording"> 用我自己的整段录音（自动去停顿）</label>
+<label class="small" style="margin-left:22px">录音文件 <input type="file" name="recording" accept="audio/*,video/*"></label>
 <p><b>画面</b></p>
 <label class="small">背景素材（录屏/视频/图片，不传则用纯色底）<input type="file" name="background" accept="video/*,image/*"></label>
 <label class="small">背景音乐（可选）<input type="file" name="bgm" accept="audio/*"></label>

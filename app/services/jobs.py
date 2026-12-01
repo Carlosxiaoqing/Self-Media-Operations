@@ -9,7 +9,7 @@ from sqlmodel import Session
 
 from app.config import settings
 from app.db import engine
-from app.models import Topic, VideoJob
+from app.models import Topic, VideoJob, Voice
 from app.video.pipeline import ComposeOptions, produce
 from app.video.tts import get_provider
 
@@ -39,6 +39,7 @@ def run_job(job_id: int, tts_provider: str | None = None) -> None:
             job = s.get(VideoJob, job_id)
             topic = s.get(Topic, job.topic_id) if job.topic_id else None
             keywords = (topic.script or {}).get("keywords", []) if topic and topic.script else []
+            voice = s.get(Voice, job.voice_ref) if job.voice_ref else None
             data = job.model_dump()
         _set(job_id, status="running", log="")
         try:
@@ -54,9 +55,11 @@ def run_job(job_id: int, tts_provider: str | None = None) -> None:
                 workdir,
                 script_text=data["script_text"],
                 recording=Path(data["recording_path"]) if data["voice_mode"] == "recording" else None,
-                provider=get_provider(tts_provider) if data["voice_mode"] == "clone" else None,
+                provider=(get_provider(tts_provider, voice=voice, rate=data["speech_rate"])
+                          if data["voice_mode"] == "clone" else None),
                 background=Path(data["background_path"]) if data["background_path"] else None,
                 opts=opts,
+                pace=data["pace"],
                 log=lambda line: _append_log(job_id, line),
             )
             _set(job_id, status="done", outputs=outputs)

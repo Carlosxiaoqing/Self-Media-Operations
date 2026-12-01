@@ -1,0 +1,85 @@
+{% extends "base.html" %}{% block content %}
+{% set labels = {'pending':'等待中','deploying':'复刻中…','ready':'可用','failed':'失败'} %}
+<div class="two">
+<div class="card"><h3>① 录一段你的声音</h3>
+<p class="muted small">找个安静的房间，手机或电脑麦克风都行，离嘴 20 厘米左右，用你平时做视频的语气读下面这段话（约 15 秒）。读得自然比读得完美更重要，AI 会学习你的音色和说话习惯。</p>
+<div class="card" style="background:var(--bg);font-size:16px;line-height:1.9">{{ reading_text }}</div>
+<form id="voice-form" method="post" action="/voice" enctype="multipart/form-data">
+<p><button type="button" id="rec-btn">🎙️ 开始录音</button> <span id="rec-time" class="muted"></span></p>
+<audio id="rec-audio" controls style="display:none;width:100%"></audio>
+<p class="small muted">或者上传录好的音频（wav / mp3 / m4a，10~20 秒）：<input type="file" name="sample" id="sample" accept="audio/*" required></p>
+<label>名称 <input name="name" value="我的声音"></label>
+<p><button>② 提交复刻</button> <span class="muted small">提交后约 1 分钟完成，完成后可以试听</span></p>
+</form>
+{% if not settings.dashscope_api_key %}<p class="status-failed small">⚠️ 还没有配置 DASHSCOPE_API_KEY，请先在 .env 里填写阿里云百炼的 API Key 并重启。</p>{% endif %}
+</div>
+<div class="card"><h3>录音小贴士</h3><ul class="small">
+<li>环境越安静越好，关掉空调、风扇；不要有背景音乐和回声（小房间比空旷客厅好）</li>
+<li>只有你一个人的声音，不要有人插话</li>
+<li>语速、情绪就用你平时做视频的状态，复刻出来的声音会保留这种感觉</li>
+<li>不要贴着麦克风，避免喷麦和爆音</li>
+<li>效果不满意可以多录几版，分别复刻后试听对比，把最好的设为默认</li>
+</ul>
+<p class="small muted">费用：复刻后的每次配音按字数计费，60 秒的视频约 240 字，几分钱以内；具体以阿里云百炼控制台的计费说明为准。</p></div>
+</div>
+
+{% for v in voices %}
+<div class="card"><h3>{{ v.name }} {% if v.is_default %}<span class="tag bench">默认</span>{% endif %}
+<span class="status-{{ 'done' if v.status=='ready' else ('failed' if v.status=='failed' else 'running') }}">{{ labels.get(v.status, v.status) }}</span>
+<span class="muted small">{{ v.created_at.strftime('%m-%d %H:%M') }} · {{ v.model }}</span></h3>
+{% if v.error %}<p class="small {{ 'status-failed' if v.status=='failed' }}">{{ v.error }}</p>{% endif %}
+<div class="two"><div>
+<p class="small">原始录音</p><audio controls src="{{ media_url(v.sample_path) }}" style="width:100%"></audio>
+</div><div>{% if v.preview_path %}<p class="small">AI 复刻试听</p><audio controls src="{{ media_url(v.preview_path) }}" style="width:100%"></audio>{% endif %}</div></div>
+{% if v.status == 'ready' %}
+<form class="try-form filters" data-vid="{{ v.id }}"><label>输入任意文字试听<input name="text" value="这个方法真的太好用了！你学会了吗？" style="width:340px"></label>
+<label>语速<select name="rate"><option value="0.9">0.9x</option><option value="1.0" selected>1.0x</option><option value="1.1">1.1x</option><option value="1.2">1.2x</option></select></label>
+<button>合成试听</button> <audio class="try-audio" controls style="display:none"></audio> <span class="try-msg small"></span></form>
+{% endif %}
+<p>{% if v.status == 'ready' and not v.is_default %}<form class="inline" method="post" action="/voice/{{ v.id }}/default"><button class="ghost">设为默认</button></form>{% endif %}
+{% if v.status == 'failed' %}<form class="inline" method="post" action="/voice/{{ v.id }}/retry"><button class="ghost">重试</button></form>{% endif %}
+<form class="inline" method="post" action="/voice/{{ v.id }}/delete" onsubmit="return confirm('删除这个音色？')"><button class="ghost">删除</button></form></p>
+</div>{% endfor %}
+
+<script>
+// 浏览器内录音：录完后自动放进上传框，最长 20 秒
+(() => {
+  const btn = document.getElementById('rec-btn'), timeEl = document.getElementById('rec-time');
+  const audio = document.getElementById('rec-audio'), input = document.getElementById('sample');
+  let rec = null, timer = null;
+  btn.onclick = async () => {
+    if (rec && rec.state === 'recording') { rec.stop(); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { timeEl.textContent = '无法使用麦克风：' + e.message + '（请允许浏览器访问麦克风，或直接上传文件）'; return; }
+    const chunks = []; rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop()); clearInterval(timer);
+      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      const ext = (rec.mimeType || '').includes('mp4') ? 'm4a' : 'webm';
+      const dt = new DataTransfer(); dt.items.add(new File([blob], 'recording.' + ext, { type: blob.type }));
+      input.files = dt.files;
+      audio.src = URL.createObjectURL(blob); audio.style.display = 'block';
+      btn.textContent = '🎙️ 重新录音';
+    };
+    rec.start(); const t0 = Date.now(); btn.textContent = '⏹ 停止录音';
+    timer = setInterval(() => {
+      const s = (Date.now() - t0) / 1000; timeEl.textContent = s.toFixed(0) + ' 秒' + (s < 10 ? '（至少 10 秒）' : '');
+      if (s >= 20) rec.stop();
+    }, 200);
+  };
+})();
+// 试听
+document.querySelectorAll('.try-form').forEach((f) => f.onsubmit = async (e) => {
+  e.preventDefault(); const msg = f.querySelector('.try-msg'), a = f.querySelector('.try-audio');
+  msg.textContent = '合成中…';
+  const r = await fetch(`/voice/${f.dataset.vid}/try`, { method: 'POST', body: new FormData(f) });
+  const d = await r.json();
+  if (d.error) { msg.textContent = d.error; return; }
+  msg.textContent = ''; a.src = d.url; a.style.display = 'inline'; a.play();
+});
+// 有音色在复刻中时自动刷新
+{% if voices|selectattr('status', 'in', ['pending', 'deploying'])|list %}setTimeout(() => location.reload(), 5000);{% endif %}
+</script>
+{% endblock %}

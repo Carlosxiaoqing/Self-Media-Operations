@@ -1,6 +1,8 @@
 """配音（声音克隆）。
 
-默认对接 GPT-SoVITS 的 api_v2 服务：
+默认用阿里云百炼 CosyVoice（云端，不需要显卡，见 cosyvoice.py）。
+
+也支持本地 GPT-SoVITS 的 api_v2 服务（需要 NVIDIA 显卡）：
   在有 NVIDIA 显卡的电脑上运行 `python api_v2.py -a 0.0.0.0 -p 9880`，
   再把 SMO_GPT_SOVITS_URL 指向它。参考音频用你自己 3~10 秒的干净录音即可零样本克隆，
   效果不够好时可以用 10 分钟以上的录音在 GPT-SoVITS 里微调。
@@ -75,8 +77,30 @@ class DummyProvider(TTSProvider):
         return out_path
 
 
-def get_provider(name: str | None = None) -> TTSProvider:
+class CosyVoiceProvider(TTSProvider):
+    name = "cosyvoice"
+
+    def __init__(self, voice_id: str, model: str, rate: float = 1.0):
+        if not voice_id:
+            raise TTSError("还没有可用的音色，请先到「我的声音」页录制并复刻你的声音")
+        self.voice_id, self.model, self.rate = voice_id, model, rate
+
+    def synthesize(self, text: str, out_path: Path) -> Path:
+        from app.video import cosyvoice
+
+        try:
+            return cosyvoice.synthesize(text, self.voice_id, self.model, out_path, rate=self.rate)
+        except cosyvoice.VoiceCloneError as e:
+            raise TTSError(str(e)) from e
+
+
+def get_provider(name: str | None = None, voice=None, rate: float = 1.0) -> TTSProvider:
+    """voice 为 models.Voice（使用 cosyvoice 时必需）。"""
     name = name or settings.tts_provider
+    if name == "cosyvoice":
+        if voice is None or voice.status != "ready":
+            raise TTSError("还没有可用的音色，请先到「我的声音」页录制并复刻你的声音")
+        return CosyVoiceProvider(voice.voice_id, voice.model, rate)
     if name == "gpt_sovits":
         return GPTSoVITSProvider(settings.gpt_sovits_url, settings.voice_ref_audio, settings.voice_ref_text)
     if name == "dummy":

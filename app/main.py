@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -17,9 +17,9 @@ from sqlmodel import Session, col, func, or_, select
 
 from app.config import settings
 from app.db import get_session, init_db
-from app.models import PLATFORMS, Account, Comment, HotSearch, Insight, Profile, Topic, VideoJob, Work
+from app.models import PLATFORMS, Account, Comment, HotSearch, Insight, Profile, Topic, VideoJob, Voice, Work
 from app.parsers import detect_platform, parse_payload
-from app.services import ai, jobs, metrics
+from app.services import ai, jobs, metrics, voices
 from app.services.ingest import parse_works_csv, save_batch
 
 BASE = Path(__file__).parent
@@ -386,7 +386,9 @@ def video_page(request: Request, topic_id: int = 0, session: Session = Depends(g
         sc = topic.script or {}
         prefill = {"title": sc.get("cover_text") or topic.title, "script": "\n".join(sc.get("sentences", []))}
     vids = session.exec(select(VideoJob).order_by(col(VideoJob.id).desc()).limit(20)).all()
-    return render(request, "video.html", topic=topic, prefill=prefill, videos=vids, settings=settings)
+    ready = session.exec(select(Voice).where(Voice.status == "ready")).all()
+    return render(request, "video.html", topic=topic, prefill=prefill, videos=vids, settings=settings,
+                  voices=ready, default_voice=voices.default_voice(session))
 
 
 def _save_upload(upload: UploadFile | None, dest_dir: Path, name: str) -> str:
@@ -401,10 +403,15 @@ def _save_upload(upload: UploadFile | None, dest_dir: Path, name: str) -> str:
 
 @app.post("/video")
 def create_video(title: str = Form(""), script_text: str = Form(""), voice_mode: str = Form("clone"),
-                 tts_provider: str = Form(""), topic_id: int = Form(0),
+                 tts_provider: str = Form(""), topic_id: int = Form(0), voice_ref: int = Form(0),
+                 speech_rate: float = Form(1.0), pace: str = Form("natural"),
                  background: UploadFile | None = None, recording: UploadFile | None = None,
                  bgm: UploadFile | None = None, session: Session = Depends(get_session)):
-    job = VideoJob(topic_id=topic_id or None, title=title, script_text=script_text, voice_mode=voice_mode)
+    if not voice_ref:
+        dv = voices.default_voice(session)
+        voice_ref = dv.id if dv else 0
+    job = VideoJob(topic_id=topic_id or None, title=title, script_text=script_text, voice_mode=voice_mode,
+                   voice_ref=voice_ref or None, speech_rate=min(max(speech_rate, 0.5), 2.0), pace=pace)
     session.add(job)
     session.commit()
     session.refresh(job)
@@ -419,3 +426,80 @@ def create_video(title: str = Form(""), script_text: str = Form(""), voice_mode:
     if job.status != "failed":
         jobs.start_job(job.id, tts_provider or None)
     return redirect(f"/video#job-{job.id}")
+
+
+# =========================================================================== 我的声音（声音复刻）
+
+@app.get("/voice", response_class=HTMLResponse)
+def voice_page(request: Request, session: Session = Depends(get_session)):
+    items = session.exec(select(Voice).order_by(col(Voice.id).desc())).all()
+    return render(request, "voice.html", voices=items, reading_text=voices.READING_TEXT, settings=settings)
+
+
+@app.post("/voice")
+def voice_create(request: Request, sample: UploadFile, name: str = Form("我的声音"),
+                 session: Session = Depends(get_session)):
+    if not settings.dashscope_api_key:
+        return error_page(request, "还没有配置阿里云百炼的 API Key：请在 .env 里填写 DASHSCOPE_API_KEY 后重启工作台。",
+                          "/voice")
+    v = Voice(name=name or "我的声音", provider="cosyvoice", model=settings.cosyvoice_model)
+    session.add(v)
+    session.commit()
+    session.refresh(v)
+    d = voices.voice_dir(v.id)
+    raw = Path(_save_upload(sample, d, "upload"))
+    try:
+        info = voices.prepare_sample(raw, d / "sample.wav")
+    except voices.SampleError as e:
+        session.delete(v)
+        session.commit()
+        return error_page(request, str(e), "/voice")
+    v.sample_path = str(d / "sample.wav")
+    v.error = "；".join(info["warnings"])
+    session.add(v)
+    session.commit()
+    voices.start_clone(v.id)
+    return redirect("/voice")
+
+
+@app.post("/voice/{vid}/retry")
+def voice_retry(vid: int):
+    voices.start_clone(vid)
+    return redirect("/voice")
+
+
+@app.post("/voice/{vid}/default")
+def voice_default(vid: int, session: Session = Depends(get_session)):
+    for v in session.exec(select(Voice)).all():
+        v.is_default = v.id == vid
+        session.add(v)
+    session.commit()
+    return redirect("/voice")
+
+
+@app.post("/voice/{vid}/delete")
+def voice_delete(vid: int, session: Session = Depends(get_session)):
+    v = session.get(Voice, vid)
+    if v:
+        if v.voice_id:
+            try:
+                from app.video import cosyvoice
+
+                cosyvoice.delete_voice(v.voice_id)
+            except Exception:  # noqa: BLE001 - 云端删除失败不影响本地删除
+                pass
+        session.delete(v)
+        session.commit()
+    return redirect("/voice")
+
+
+@app.post("/voice/{vid}/try")
+def voice_try(vid: int, text: str = Form(...), rate: float = Form(1.0), session: Session = Depends(get_session)):
+    v = session.get(Voice, vid)
+    if not v or v.status != "ready":
+        return JSONResponse({"error": "音色还没准备好"}, status_code=400)
+    try:
+        out = voices.preview(vid, text[:200], min(max(rate, 0.5), 2.0))
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return {"url": media_url(str(out))}

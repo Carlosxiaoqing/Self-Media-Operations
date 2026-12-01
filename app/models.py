@@ -105,12 +105,30 @@ class HotSearch(SQLModel, table=True):
     created_at: datetime = Field(default_factory=now, sa_type=DateTime)
 
 
+class Voice(SQLModel, table=True):
+    """我的声音：复刻得到的音色。"""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = "我的声音"
+    provider: str = "cosyvoice"
+    voice_id: str = ""  # 服务商返回的音色 ID
+    model: str = ""  # 复刻时绑定的合成模型，合成必须用同一个
+    status: str = "pending"  # pending / deploying / ready / failed
+    sample_path: str = ""
+    preview_path: str = ""
+    error: str = ""
+    is_default: bool = False
+    created_at: datetime = Field(default_factory=now, sa_type=DateTime)
+
+
 class VideoJob(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     topic_id: Optional[int] = None
     title: str = ""
     script_text: str = ""
     voice_mode: str = "clone"  # clone（克隆声音）/ recording（上传自己的录音）
+    voice_ref: Optional[int] = None  # 使用的 Voice.id
+    speech_rate: float = 1.0
+    pace: str = "natural"  # 停顿节奏：tight / natural / relaxed
     background_path: str = ""
     recording_path: str = ""
     bgm_path: str = ""

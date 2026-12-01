@@ -12,7 +12,7 @@ class Segment:
     text: str
 
 
-_SENT_END = re.compile(r"(?<=[。！？!?；;…\n])")
+_SENT_END = re.compile(r"(?<=[。！？!?；;…\n])(?![。！？!?；;…”’」』）)])")
 
 
 def split_sentences(text: str, max_len: int = 15) -> list[str]:
@@ -35,6 +35,47 @@ def split_sentences(text: str, max_len: int = 15) -> list[str]:
         if buf:
             out.append(buf)
     return [s for s in (x.strip() for x in out) if s]
+
+
+PACE = {"tight": 0.6, "natural": 1.0, "relaxed": 1.4}  # 停顿节奏：紧凑 / 自然 / 舒缓
+
+
+def _pause_for(sentence: str) -> float:
+    s = sentence.rstrip()
+    if s.endswith(("……", "...", "…")):
+        return 0.5   # 省略号：留白
+    if s.endswith(("？", "?", "！", "!")):
+        return 0.4   # 问句、感叹：给观众反应时间
+    if s.endswith(("。", ".", "；", ";")):
+        return 0.32
+    if s.endswith(("，", ",", "：", ":", "、")):
+        return 0.15  # 长句中间按逗号拆开的地方：短停
+    return 0.3
+
+
+def split_script(text: str, pace: str = "natural", max_len: int = 40) -> list[tuple[str, float]]:
+    """把口播稿拆成配音单元，并给每个单元算好「说完后停顿多久」。
+
+    - 按句号/问号/感叹号/换行断句，每句单独合成，句内语气由模型自然处理；
+    - 空一行 = 换段落，停顿更长（适合话题转折）；
+    - 第一句是钩子，后面多留一点时间让它「落地」；
+    - pace 整体调节节奏：tight 适合快节奏短视频，relaxed 适合讲解类。
+    """
+    k = PACE.get(pace, 1.0)
+    units: list[tuple[str, float]] = []
+    paragraphs = [p for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+    for pi, para in enumerate(paragraphs):
+        sents = split_sentences(para, max_len=max_len)
+        for si, sent in enumerate(sents):
+            pause = _pause_for(sent)
+            if si == len(sents) - 1 and pi < len(paragraphs) - 1:
+                pause = max(pause, 0.65)  # 段落之间
+            if not units:
+                pause = max(pause, 0.45)  # 钩子之后
+            units.append((sent, round(pause * k, 2)))
+    if units:
+        units[-1] = (units[-1][0], 0.5)  # 结尾留一点余韵
+    return units
 
 
 def display_text(s: str) -> str:
