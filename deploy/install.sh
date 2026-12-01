@@ -87,12 +87,18 @@ ok "系统软件就绪（Python $PYV，$(ffmpeg -version | head -1 | cut -d' ' -
 # ------------------------------------------------------------------ 3. 下载代码
 say "第 3 步：下载工作台代码"
 TMP=$(mktemp -d)
+# 从上传到服务器的代码目录里运行本脚本时（sudo bash 目录/deploy/install.sh），直接用这份代码，不连 GitHub
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]:-/nonexistent}")" 2>/dev/null && pwd || true)
+if [ -z "${SMO_SRC:-}" ] && [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/../app/main.py" ] && [ "$SCRIPT_DIR" != "$APP/deploy" ]; then
+  SMO_SRC=$(cd "$SCRIPT_DIR/.." && pwd)
+  ok "使用本地代码：$SMO_SRC"
+fi
 fetch_code() {
   if [ -n "${SMO_SRC:-}" ]; then cp -r "$SMO_SRC" "$TMP/src" && rm -rf "$TMP/src/.venv" "$TMP/src/data"; return; fi
-  if timeout 120 git clone -q --depth 1 -b "$REF" "https://github.com/$REPO.git" "$TMP/src" 2>/dev/null; then return 0; fi
+  if timeout 40 git clone -q --depth 1 -b "$REF" "https://github.com/$REPO.git" "$TMP/src" 2>/dev/null; then return 0; fi
   warn "git clone 失败，改用压缩包下载"
   local url="https://codeload.github.com/$REPO/tar.gz/refs/heads/$REF"
-  if timeout 180 curl -fsSL "$url" -o "$TMP/src.tgz" 2>/dev/null; then
+  if timeout 60 curl -fsSL "$url" -o "$TMP/src.tgz" 2>/dev/null; then
     mkdir -p "$TMP/src" && tar -xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1 && return 0
   fi
   # 都失败时：使用手动上传的 zip（在 GitHub 页面 Code → Download ZIP，再用网页终端的「上传文件」传到 /root）
