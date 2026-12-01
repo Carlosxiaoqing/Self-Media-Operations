@@ -11,8 +11,12 @@ case "${1:-help}" in
   check)   sudo -u smo "$APP/.venv/bin/python" -m app.services.deepseek ;;
   cert)
     D=$(sudo bash -c "grep -E '^SMO_DOMAIN=' $APP/.env | cut -d= -f2-")
-    E=$(sudo bash -c "grep -E '^SMO_CERT_EMAIL=' $APP/.env | cut -d= -f2-")
-    sudo certbot --nginx -d "$D" -m "$E" --agree-tos --non-interactive --redirect --keep-until-expiring && echo "✅ https://$D"
+    if sudo grep -q '^SMO_WEB=caddy' "$APP/.env"; then
+      sudo systemctl reload caddy && echo "已重新加载 Caddy，它会自动申请证书，约 1 分钟后打开 https://$D"
+    else
+      E=$(sudo bash -c "grep -E '^SMO_CERT_EMAIL=' $APP/.env | cut -d= -f2-")
+      sudo certbot --nginx -d "$D" -m "$E" --agree-tos --non-interactive --redirect --keep-until-expiring && echo "✅ https://$D"
+    fi
     ;;
   env)     sudo ${EDITOR:-nano} "$APP/.env" && sudo systemctl restart smo && echo "已保存并重启" ;;
   *)
