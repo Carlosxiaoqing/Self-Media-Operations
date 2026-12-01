@@ -140,9 +140,11 @@ def test_voice_page_flow_and_video(client, fake, tmp_path, monkeypatch):
                     data={"name": "主声音"})
     assert r.status_code == 200
     with Session(engine) as s:
-        v = s.exec(select(Voice)).one()
+        v = s.exec(select(Voice).where(Voice.kind == "clone")).one()
         assert v.status == "ready", v.error
-        assert v.is_default and Path(v.preview_path).exists()
+        assert v.is_default and Path(v.preview_path).exists()  # 复刻好后自动替换临时音色成为默认
+        placeholder = s.exec(select(Voice).where(Voice.kind == "system")).one()
+        assert not placeholder.is_default
         assert v.model == settings.cosyvoice_model
         vid = v.id
     page = client.get("/voice").text
@@ -170,9 +172,43 @@ def test_voice_without_key_shows_error(client, monkeypatch, tmp_path):
     assert r.status_code == 400 and "DASHSCOPE_API_KEY" in r.text
 
 
+def test_placeholder_voice_is_default_and_used(client, fake, monkeypatch):
+    from app.services import jobs
+
+    with Session(engine) as s:
+        v = s.exec(select(Voice)).one()
+        assert v.kind == "system" and v.voice_id == "longanyang" and v.is_default and v.status == "ready"
+    assert "龙安洋" in client.get("/voice").text
+    assert "龙安洋" in client.get("/video").text
+    monkeypatch.setattr(jobs, "start_job", lambda job_id, p=None: jobs.run_job(job_id, p))
+    client.post("/video", data={"title": "x", "script_text": "你好。", "voice_mode": "clone"})
+    with Session(engine) as s:
+        job = s.exec(select(VideoJob)).one()
+        assert job.status == "done", job.log
+    assert fake.synth[-1][1]["voice"] == "longanyang" and fake.synth[-1][1]["model"] == "cosyvoice-v3-flash"
+
+
+def test_placeholder_preview_and_delete(client, fake, monkeypatch):
+    monkeypatch.setattr(voices, "start_clone", voices.clone_voice)
+    with Session(engine) as s:
+        vid = s.exec(select(Voice)).one().id
+    client.post(f"/voice/{vid}/retry")  # 系统音色：只生成试听
+    with Session(engine) as s:
+        assert Path(s.get(Voice, vid).preview_path).exists()
+    assert fake.created == []  # 没有发起复刻
+    client.post(f"/voice/{vid}/delete")
+    client.post("/voice/placeholder")
+    with Session(engine) as s:
+        assert s.exec(select(Voice)).one().kind == "system"
+
+
 def test_video_clone_without_voice_fails_clearly(client, monkeypatch):
     from app.services import jobs
 
+    with Session(engine) as s:
+        for v in s.exec(select(Voice)).all():
+            s.delete(v)
+        s.commit()
     monkeypatch.setattr(jobs, "start_job", lambda job_id, p=None: jobs.run_job(job_id, "cosyvoice"))
     client.post("/video", data={"title": "x", "script_text": "你好。", "voice_mode": "clone"})
     with Session(engine) as s:

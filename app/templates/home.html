@@ -7,7 +7,8 @@
 <div class="card"><div class="muted">生成视频</div><div class="stat">{{ counts.videos }}</div></div>
 </div>
 <div class="two">
-<div class="card"><h3>我的账号定位</h3><p class="muted small">AI 拆解、评论洞察、写文案时都会参考这里，写得越具体，产出越贴合。</p>
+<div class="card"><h3>我的账号定位</h3>
+<p class="small">AI 引擎：<b>{{ engine_info[0] }}</b> {% if engine_info[1] %}<span class="status-done">● 可用</span>{% else %}<span class="status-failed">● 未就绪（见 README「接入 Claude」）</span>{% endif %}</p><p class="muted small">AI 拆解、评论洞察、写文案时都会参考这里，写得越具体，产出越贴合。</p>
 <form method="post" action="/profile">
 <label>赛道定位<textarea name="niche" rows="2">{{ profile.niche }}</textarea></label>
 <label>目标人群<textarea name="audience" rows="2">{{ profile.audience }}</textarea></label>

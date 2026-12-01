@@ -20,16 +20,18 @@
 <li>不要贴着麦克风，避免喷麦和爆音</li>
 <li>效果不满意可以多录几版，分别复刻后试听对比，把最好的设为默认</li>
 </ul>
+<p class="small">现在不方便录音？系统已默认使用临时音色「龙安洋」（阿里云预置的青年男声）先出片，你录好并复刻自己的声音后会自动切换成你的声音。
+{% if not voices|selectattr('kind', 'equalto', 'system')|list %}<form class="inline" method="post" action="/voice/placeholder"><button class="ghost small">加回临时音色</button></form>{% endif %}</p>
 <p class="small muted">费用：复刻后的每次配音按字数计费，60 秒的视频约 240 字，几分钱以内；具体以阿里云百炼控制台的计费说明为准。</p></div>
 </div>
 
 {% for v in voices %}
-<div class="card"><h3>{{ v.name }} {% if v.is_default %}<span class="tag bench">默认</span>{% endif %}
+<div class="card"><h3>{{ v.name }} {% if v.is_default %}<span class="tag bench">默认</span>{% endif %}{% if v.kind == 'system' %}<span class="tag">临时</span>{% endif %}
 <span class="status-{{ 'done' if v.status=='ready' else ('failed' if v.status=='failed' else 'running') }}">{{ labels.get(v.status, v.status) }}</span>
 <span class="muted small">{{ v.created_at.strftime('%m-%d %H:%M') }} · {{ v.model }}</span></h3>
 {% if v.error %}<p class="small {{ 'status-failed' if v.status=='failed' }}">{{ v.error }}</p>{% endif %}
 <div class="two"><div>
-<p class="small">原始录音</p><audio controls src="{{ media_url(v.sample_path) }}" style="width:100%"></audio>
+{% if v.sample_path %}<p class="small">原始录音</p><audio controls src="{{ media_url(v.sample_path) }}" style="width:100%"></audio>{% endif %}
 </div><div>{% if v.preview_path %}<p class="small">AI 复刻试听</p><audio controls src="{{ media_url(v.preview_path) }}" style="width:100%"></audio>{% endif %}</div></div>
 {% if v.status == 'ready' %}
 <form class="try-form filters" data-vid="{{ v.id }}"><label>输入任意文字试听<input name="text" value="这个方法真的太好用了！你学会了吗？" style="width:340px"></label>
@@ -37,7 +39,7 @@
 <button>合成试听</button> <audio class="try-audio" controls style="display:none"></audio> <span class="try-msg small"></span></form>
 {% endif %}
 <p>{% if v.status == 'ready' and not v.is_default %}<form class="inline" method="post" action="/voice/{{ v.id }}/default"><button class="ghost">设为默认</button></form>{% endif %}
-{% if v.status == 'failed' %}<form class="inline" method="post" action="/voice/{{ v.id }}/retry"><button class="ghost">重试</button></form>{% endif %}
+{% if v.status == 'failed' or (v.kind == 'system' and not v.preview_path) %}<form class="inline" method="post" action="/voice/{{ v.id }}/retry"><button class="ghost">{{ '生成试听' if v.kind == 'system' else '重试' }}</button></form>{% endif %}
 <form class="inline" method="post" action="/voice/{{ v.id }}/delete" onsubmit="return confirm('删除这个音色？')"><button class="ghost">删除</button></form></p>
 </div>{% endfor %}
 

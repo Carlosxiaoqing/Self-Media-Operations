@@ -110,7 +110,8 @@ class Voice(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str = "我的声音"
     provider: str = "cosyvoice"
-    voice_id: str = ""  # 服务商返回的音色 ID
+    kind: str = "clone"  # clone（复刻的你的声音）/ system（平台预置音色，临时替代用）
+    voice_id: str = ""  # 服务商返回的音色 ID（系统音色则是音色名，如 longanyang）
     model: str = ""  # 复刻时绑定的合成模型，合成必须用同一个
     status: str = "pending"  # pending / deploying / ready / failed
     sample_path: str = ""

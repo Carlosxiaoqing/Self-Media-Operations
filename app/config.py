@@ -24,6 +24,11 @@ _load_dotenv()
 @dataclass
 class Settings:
     model: str = field(default_factory=lambda: os.getenv("SMO_MODEL", "claude-opus-5-5"))
+    # AI 引擎：claude_code = 调用本机 Claude Code（用你的 Claude 订阅登录，不按 token 付费）
+    #          api         = 直接调 Claude API（需要 ANTHROPIC_API_KEY，按 token 计费）
+    ai_backend: str = field(default_factory=lambda: os.getenv("SMO_AI_BACKEND", "claude_code"))
+    claude_bin: str = field(default_factory=lambda: os.getenv("SMO_CLAUDE_BIN", "claude"))
+    claude_code_model: str = field(default_factory=lambda: os.getenv("SMO_CLAUDE_CODE_MODEL", ""))
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("SMO_DATA_DIR", "./data")))
     tts_provider: str = field(default_factory=lambda: os.getenv("SMO_TTS_PROVIDER", "cosyvoice"))
     dashscope_api_key: str = field(default_factory=lambda: os.getenv("DASHSCOPE_API_KEY", ""))

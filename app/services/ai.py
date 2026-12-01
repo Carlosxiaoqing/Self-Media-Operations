@@ -1,4 +1,9 @@
-"""所有调用 Claude 的地方：爆款拆解、评论洞察、热点检索、口播文案。"""
+"""所有调用 Claude 的地方：爆款拆解、评论洞察、热点检索、口播文案。
+
+两种接入方式（.env 里的 SMO_AI_BACKEND）：
+- claude_code（默认）：调用本机 Claude Code，用你的 Claude 订阅，见 claude_code.py
+- api：直接调 Claude API，需要 ANTHROPIC_API_KEY，按 token 计费
+"""
 from __future__ import annotations
 
 import json
@@ -8,6 +13,7 @@ import anthropic
 
 from app.config import settings
 from app.models import Comment, Profile, Work
+from app.services import claude_code
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
@@ -72,6 +78,11 @@ def _text(resp) -> str:
 
 
 def structured(system: str, user: str, schema: dict, effort: str = "medium", max_tokens: int = 16000) -> dict:
+    if settings.ai_backend == "claude_code":
+        try:
+            return claude_code.structured(system, user, _strict(schema))
+        except claude_code.ClaudeCodeError as e:
+            raise AIError(str(e)) from e
     resp = _create(
         max_tokens=max_tokens,
         system=system,
@@ -181,7 +192,19 @@ HOT_PROMPT = """{profile}
 
 
 def hot_topics(profile: Profile, query: str, days: int = 7) -> dict:
-    messages = [{"role": "user", "content": HOT_PROMPT.format(profile=_profile_text(profile), query=query, days=days)}]
+    prompt = HOT_PROMPT.format(profile=_profile_text(profile), query=query, days=days)
+    if settings.ai_backend == "claude_code":
+        try:
+            text = claude_code.text(prompt, web=True)
+        except claude_code.ClaudeCodeError as e:
+            raise AIError(str(e)) from e
+    else:
+        text = _hot_topics_api(prompt)
+    return _parse_hot(text)
+
+
+def _hot_topics_api(prompt: str) -> str:
+    messages = [{"role": "user", "content": prompt}]
     tools = [{"type": "web_search_20260209", "name": "web_search", "max_uses": 8}]
     resp = None
     for _ in range(5):  # 处理 pause_turn：服务端工具跑太久会暂停，需要把结果发回去继续
@@ -189,7 +212,10 @@ def hot_topics(profile: Profile, query: str, days: int = 7) -> dict:
         if resp.stop_reason != "pause_turn":
             break
         messages.append({"role": "assistant", "content": resp.content})
-    text = _text(resp)
+    return _text(resp)
+
+
+def _parse_hot(text: str) -> dict:
     m = re.search(r"```json\s*(\{.*\})\s*```", text, re.S)
     if m:
         try:

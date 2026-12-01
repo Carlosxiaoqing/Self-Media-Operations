@@ -28,6 +28,7 @@ BASE = Path(__file__).parent
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    voices.ensure_placeholder()
     yield
 
 
@@ -117,7 +118,14 @@ def home(request: Request, session: Session = Depends(get_session)):
         "videos": session.exec(select(func.count()).select_from(VideoJob)).one(),
     }
     recent = session.exec(select(Work).order_by(col(Work.captured_at).desc()).limit(8)).all()
-    return render(request, "home.html", profile=get_profile(session), counts=counts, recent=recent)
+    from app.services import claude_code
+
+    if settings.ai_backend == "claude_code":
+        engine_info = ("Claude Code（你的 Claude 订阅）", claude_code.available())
+    else:
+        engine_info = ("Claude API（API Key，按量计费）", bool(__import__("os").getenv("ANTHROPIC_API_KEY")))
+    return render(request, "home.html", profile=get_profile(session), counts=counts, recent=recent,
+                  engine_info=engine_info)
 
 
 @app.post("/profile")
@@ -462,6 +470,16 @@ def voice_create(request: Request, sample: UploadFile, name: str = Form("我的�
     return redirect("/voice")
 
 
+@app.post("/voice/placeholder")
+def voice_placeholder(session: Session = Depends(get_session)):
+    """手动加回临时系统音色（比如之前删掉了）。"""
+    p = voices.PLACEHOLDER
+    if not session.exec(select(Voice).where(Voice.kind == "system", Voice.voice_id == p["voice_id"])).first():
+        session.add(Voice(name=p["name"], kind="system", voice_id=p["voice_id"], model=p["model"], status="ready"))
+        session.commit()
+    return redirect("/voice")
+
+
 @app.post("/voice/{vid}/retry")
 def voice_retry(vid: int):
     voices.start_clone(vid)
@@ -481,7 +499,7 @@ def voice_default(vid: int, session: Session = Depends(get_session)):
 def voice_delete(vid: int, session: Session = Depends(get_session)):
     v = session.get(Voice, vid)
     if v:
-        if v.voice_id:
+        if v.voice_id and v.kind == "clone":
             try:
                 from app.video import cosyvoice
 

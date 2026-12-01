@@ -25,6 +25,11 @@ READING_TEXT = (
 PREVIEW_TEXT = "你还在手写周报吗？今天教你用AI，三分钟就能搞定。学会了记得点个关注！"
 
 
+# 还没录自己的声音时的临时替代：CosyVoice v3 预置音色「龙安洋」（阳光青年男声，中文普通话）
+PLACEHOLDER = {"name": "临时音色：龙安洋（系统预置，录好你的声音后自动替换）",
+               "voice_id": "longanyang", "model": "cosyvoice-v3-flash"}
+
+
 class SampleError(ValueError):
     pass
 
@@ -77,11 +82,29 @@ def _update(pk: int, **fields) -> None:
         s.commit()
 
 
+def ensure_placeholder() -> None:
+    """一个音色都没有时，自动加上临时系统音色并设为默认。"""
+    with Session(engine) as s:
+        if s.exec(select(Voice)).first():
+            return
+        s.add(Voice(name=PLACEHOLDER["name"], kind="system", voice_id=PLACEHOLDER["voice_id"],
+                    model=PLACEHOLDER["model"], status="ready", is_default=True))
+        s.commit()
+
+
 def clone_voice(vid: int) -> None:
     """后台执行：提交复刻 → 等待部署 → 合成一段试听。"""
     with Session(engine) as s:
         v = s.get(Voice, vid)
-        sample, model, remote_id = Path(v.sample_path), v.model, v.voice_id
+        sample, model, remote_id, kind = Path(v.sample_path), v.model, v.voice_id, v.kind
+    if kind == "system":  # 预置音色不需要复刻，只生成试听
+        try:
+            out = voice_dir(vid) / "preview.wav"
+            cosyvoice.synthesize(PREVIEW_TEXT, remote_id, model, out)
+            _update(vid, status="ready", preview_path=str(out), error="")
+        except Exception as e:  # noqa: BLE001
+            _update(vid, error=f"试听生成失败：{e}")
+        return
     try:
         if not remote_id:
             _update(vid, status="deploying", error="")
@@ -91,11 +114,13 @@ def clone_voice(vid: int) -> None:
         preview = sample.parent / "preview.wav"
         cosyvoice.synthesize(PREVIEW_TEXT, remote_id, model, preview)
         _update(vid, status="ready", preview_path=str(preview), error="")
-        with Session(engine) as s:  # 第一个可用的音色自动设为默认
-            if not s.exec(select(Voice).where(Voice.is_default == True)).first():  # noqa: E712
-                v = s.get(Voice, vid)
-                v.is_default = True
-                s.add(v)
+        with Session(engine) as s:
+            # 还没有默认音色、或默认的只是临时系统音色时，自动切换成你的声音
+            current = s.exec(select(Voice).where(Voice.is_default == True)).first()  # noqa: E712
+            if current is None or current.kind == "system":
+                for other in s.exec(select(Voice)).all():
+                    other.is_default = other.id == vid
+                    s.add(other)
                 s.commit()
     except Exception as e:  # noqa: BLE001 - 失败原因要展示给用户
         _update(vid, status="failed", error=str(e))
@@ -109,7 +134,7 @@ def preview(vid: int, text: str, rate: float = 1.0) -> Path:
     """用指定音色合成一段自定义文字试听。"""
     with Session(engine) as s:
         v = s.get(Voice, vid)
-    out = Path(v.sample_path).parent / f"try_{abs(hash((text, rate))) % 10**8}.wav"
+    out = voice_dir(vid) / f"try_{abs(hash((text, rate))) % 10**8}.wav"
     if not out.exists():
         cosyvoice.synthesize(text, v.voice_id, v.model, out, rate=rate)
     return out

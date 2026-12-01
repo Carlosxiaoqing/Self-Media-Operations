@@ -5,8 +5,14 @@ import anthropic
 import httpx2
 import pytest
 
+from app.config import settings
 from app.models import Comment, Profile, Work
 from app.services import ai
+
+
+@pytest.fixture(autouse=True)
+def api_backend(monkeypatch):
+    monkeypatch.setattr(settings, "ai_backend", "api")
 
 
 def make_client(handler):

@@ -27,6 +27,20 @@ uvicorn app.main:app --port 8000
 
 打开 http://127.0.0.1:8000 ，先在首页填写「我的账号定位」，AI 的所有产出都会参考它。
 
+### 接入 Claude（用你的 Claude 订阅，不需要 API Key）
+
+和 Codex CLI 用 ChatGPT 账号登录的方式一样，工作台默认通过本机的 **Claude Code** 调用 Claude：
+
+1. 安装 Claude Code（见 https://code.claude.com/docs ），在终端运行一次 `claude`，按提示用你的 Claude 账号（Pro / Max）登录
+2. 保持 `.env` 里 `SMO_AI_BACKEND=claude_code`（默认），启动工作台，首页会显示「AI 引擎：可用」
+
+之后点「AI 拆解 / 分析评论区 / 检索热点 / 写文案」时，工作台会在后台运行 `claude -p`：结构化任务不开放任何工具，热点检索只开放联网搜索，用的是你订阅的额度。
+
+说明：
+- 这种方式只适合**你自己在本机使用**。如果以后把工作台提供给别人用，按 Anthropic 的规定需要改成 API Key：`SMO_AI_BACKEND=api` 并填写 `ANTHROPIC_API_KEY`
+- 订阅有用量上限，短时间内大量调用可能会被限流，稍等一会儿再试即可
+- 调用时会自动去掉环境里的 `ANTHROPIC_API_KEY`，避免 Claude Code 误用 API Key 按量计费
+
 ## 2. 数据采集：浏览器插件（不花钱、不写爬虫）
 
 1. Chrome 打开 `chrome://extensions` → 开启「开发者模式」→「加载已解压的扩展程序」→ 选择 `extension/` 目录
@@ -62,8 +76,9 @@ uvicorn app.main:app --port 8000
 
 1. 打开 [阿里云百炼控制台](https://bailian.console.aliyun.com)，用阿里云账号登录并开通服务（需实名认证）
 2. 在「API-KEY」页面创建 Key，填到 `.env` 的 `DASHSCOPE_API_KEY`，重启工作台
-3. 打开「我的声音」页，照着页面上的稿子录 15 秒左右 → 提交复刻 → 约 1 分钟后可以试听
-4. 不满意就多录几版对比，把最像的设为默认
+3. 还没录音也能先出片：系统默认使用阿里云预置音色「龙安洋」（青年男声）临时替代
+4. 方便时打开「我的声音」页，照着页面上的稿子录 15 秒左右 → 提交复刻 → 约 1 分钟后可以试听
+5. 复刻完成后自动切换成你的声音；不满意就多录几版对比，把最像的设为默认
 
 系统会自动处理录音：转成 24kHz 单声道、去掉首尾静音、超过 20 秒自动截断，并检查音量过小/爆音。
 
@@ -82,7 +97,7 @@ uvicorn app.main:app --port 8000
 | 声音复刻 + 配音（阿里云百炼） | 按字数计费，60 秒视频约 240 字，几分钱以内；新用户通常有免费额度。以百炼控制台计费说明为准 |
 | 占位音（先看画面效果） | 免费 |
 | 「用我自己的整段录音」模式 | 免费（不调用任何云服务） |
-| AI 写文案、拆解、评论洞察（Claude） | 按 token 计费，只在你点这些 AI 按钮时产生，剪辑本身不需要 |
+| AI 写文案、拆解、评论洞察（Claude） | 默认走你的 Claude 订阅，不额外付费；改用 API Key 时按 token 计费 |
 
 （可选）有 NVIDIA 显卡的话可以改用本地 GPT-SoVITS，完全免费：设置 `SMO_TTS_PROVIDER=gpt_sovits` 及 `.env.example` 里的相关项。
 
