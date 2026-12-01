@@ -6,8 +6,10 @@
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
+from pathlib import Path
 
 import anthropic
 
@@ -77,16 +79,27 @@ def _text(resp) -> str:
     return "".join(b.text for b in resp.content if b.type == "text")
 
 
-def structured(system: str, user: str, schema: dict, effort: str = "medium", max_tokens: int = 16000) -> dict:
+def structured(system: str, user: str, schema: dict, effort: str = "medium", max_tokens: int = 16000,
+               images: list[Path] | None = None) -> dict:
+    """images：需要模型看的图片。Claude Code 方式下让它用 Read 工具读取（只开放图片所在目录）。"""
     if settings.ai_backend == "claude_code":
+        read_dir = str(Path(images[0]).parent.resolve()) if images else None
         try:
-            return claude_code.structured(system, user, _strict(schema))
+            return claude_code.structured(system, user, _strict(schema), read_dir=read_dir)
         except claude_code.ClaudeCodeError as e:
             raise AIError(str(e)) from e
+    content: list | str = user
+    if images:
+        content = []
+        for img in images:
+            content.append({"type": "text", "text": f"图片 {Path(img).name}："})
+            content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                        "data": base64.standard_b64encode(Path(img).read_bytes()).decode()}})
+        content.append({"type": "text", "text": user})
     resp = _create(
         max_tokens=max_tokens,
         system=system,
-        messages=[{"role": "user", "content": user}],
+        messages=[{"role": "user", "content": content}],
         output_config={"effort": effort, "format": {"type": "json_schema", "schema": _strict(schema)}},
     )
     if resp.stop_reason == "max_tokens":
@@ -257,3 +270,48 @@ def write_script(profile: Profile, title: str, angle: str = "", context: str = "
     )
     system = "你是抖音/小红书爆款口播文案写手，擅长 AI 科普和效率类内容。"
     return structured(system, user, SCRIPT_SCHEMA, effort="high")
+
+
+# --------------------------------------------------------------------------- 分镜：按句匹配画面
+
+SHOTS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "shots": {
+            "type": "array",
+            "description": "每一句文案一个镜头，按句子顺序",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "sentence": {"type": "integer", "description": "句子编号"},
+                    "material": {"type": "integer", "description": "素材编号"},
+                    "start": {"type": "number", "description": "视频素材从第几秒开始截取，图片填 0"},
+                    "reason": {"type": "string", "description": "一句话说明为什么这样配（10 字左右）"},
+                },
+            },
+        }
+    },
+}
+
+
+def plan_shots(sentences: list[str], materials: list) -> list[dict]:
+    """materials 为 video.broll.Material 列表。返回 [{sentence, material, start, reason}]。"""
+    sent_lines = "\n".join(f"[{i}] {s}" for i, s in enumerate(sentences))
+    mat_lines = []
+    for m in materials:
+        desc = f"[{m.index}] {Path(m.sheet).name}：{'视频' if m.kind == 'video' else '图片'}"
+        if m.kind == "video":
+            desc += f"，时长 {m.duration:.1f} 秒，缩略图 4 格分别是第 {', '.join(f'{t:g}' for t in m.frame_times)} 秒的画面"
+        if m.note:
+            desc += f"，作者说明：{m.note}"
+        mat_lines.append(desc)
+    user = (
+        f"口播文案（按句编号）：\n{sent_lines}\n\n"
+        f"可用素材（先逐个查看对应的缩略图文件，理解每个素材的内容）：\n" + "\n".join(mat_lines) + "\n\n"
+        "请为每一句选择最贴合的素材画面：讲到具体操作时配对应的操作画面，开头钩子配最吸引人的画面；"
+        "视频素材用 start 指定从哪一秒开始（参考缩略图上的时间戳）；"
+        "同一素材连续几句讲同一件事时可以连用；避免整条视频只用一个素材。"
+    )
+    system = "你是短视频剪辑师，擅长根据口播内容给每句话匹配画面。只能使用给出的素材编号。"
+    result = structured(system, user, SHOTS_SCHEMA, images=[Path(m.sheet) for m in materials])
+    return result.get("shots", [])

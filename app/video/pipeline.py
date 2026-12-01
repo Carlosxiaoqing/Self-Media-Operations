@@ -164,8 +164,13 @@ def compose(voice: Path, segments: list[Segment], background: Path | None, out: 
 def produce(workdir: Path, *, script_text: str = "", recording: Path | None = None,
             provider: TTSProvider | None = None, background: Path | None = None,
             opts: ComposeOptions | None = None, formats: tuple[str, ...] = ("douyin", "xhs"),
-            pace: str = "natural", log=print) -> dict[str, str]:
-    """完整流程，返回各产物路径。"""
+            pace: str = "natural", materials: list[Path] | None = None,
+            material_notes: list[str] | None = None, planner=None, log=print) -> dict:
+    """完整流程，返回各产物路径（以及分镜方案 shots）。
+
+    materials：多段画面素材，按句切换；planner(sentences, mats) -> [{sentence, material, start, reason}]
+    为 AI 分镜函数，为 None 或出错时按顺序平均分配。只传 background 时整条视频用同一个背景。
+    """
     workdir.mkdir(parents=True, exist_ok=True)
     opts = opts or ComposeOptions()
     # 配音按整句（最长 40 字）合成，语气更自然；字幕再细分成短行
@@ -187,13 +192,46 @@ def produce(workdir: Path, *, script_text: str = "", recording: Path | None = No
         if provider is None:
             raise PipelineError("未配置配音方式")
         voice, segments = synthesize_script(units, provider, workdir, log=log)
+    sentence_segments = segments  # 句级时间轴，用于分镜
     segments = refine_segments(segments)
 
     (workdir / "subtitles.srt").write_text(build_srt(segments), encoding="utf-8")
-    outputs = {"voice": str(voice), "srt": str(workdir / "subtitles.srt")}
+    outputs: dict = {"voice": str(voice), "srt": str(workdir / "subtitles.srt")}
+
+    shots = None
+    if background is not None and not materials:
+        materials = [background]  # 单个背景也走分镜渲染，享受同样的比例适配（横屏录屏不被裁切）
+    if materials:
+        from app.video import broll
+
+        log(f"分析 {len(materials)} 个画面素材")
+        mats = broll.prepare_materials(materials, material_notes or [], workdir)
+        texts = [sg.text for sg in sentence_segments]
+        planned_by = "rule"
+        raw = None
+        if planner is not None and len(mats) > 1:
+            log("AI 正在按文案给每句匹配画面…")
+            try:
+                raw = planner(texts, mats)
+                planned_by = "ai"
+            except Exception as e:  # noqa: BLE001 - AI 失败不影响出片
+                log(f"AI 分镜失败，改为按顺序分配：{e}")
+        plan = broll.sanitize_plan(raw, len(texts), mats) if raw is not None else broll.fallback_plan(len(texts), mats)
+        plan = broll.assign_times(plan, sentence_segments, duration(voice))
+        shots = broll.merge_shots(plan, mats)
+        outputs["shots"] = [{"t0": round(sh.t0, 2), "t1": round(sh.t1, 2), "material": sh.material,
+                             "file": Path(mats[sh.material].path).name, "start": sh.start,
+                             "text": " ".join(texts[p.sentence] for p in plan if sh.t0 <= p.t0 < sh.t1),
+                             "reason": sh.reason} for sh in shots]
+        outputs["planned_by"] = planned_by
+        log(f"分镜完成（{'AI 匹配' if planned_by == 'ai' else '按顺序分配'}）：共 {len(shots)} 个镜头")
+
     for fmt in formats:
         log(f"合成 {fmt} 版本 {FORMATS[fmt][0]}x{FORMATS[fmt][1]}")
-        out = compose(voice, segments, background, workdir / f"{fmt}.mp4", FORMATS[fmt], opts)
+        bg = background
+        if shots:
+            bg = broll.render_broll(shots, mats, FORMATS[fmt], workdir / f"broll_{fmt}.mp4")
+        out = compose(voice, segments, bg, workdir / f"{fmt}.mp4", FORMATS[fmt], opts)
         outputs[fmt] = str(out)
     log("完成")
     return outputs

@@ -130,6 +130,8 @@ class VideoJob(SQLModel, table=True):
     voice_ref: Optional[int] = None  # 使用的 Voice.id
     speech_rate: float = 1.0
     pace: str = "natural"  # 停顿节奏：tight / natural / relaxed
+    materials: list = Field(default_factory=list, sa_column=Column(JSON))  # 多段画面素材 [{path, note}]
+    ai_broll: bool = True  # 是否让 AI 按文案给每句匹配画面
     background_path: str = ""
     recording_path: str = ""
     bgm_path: str = ""

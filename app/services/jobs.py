@@ -33,6 +33,12 @@ def _set(job_id: int, **fields) -> None:
         s.commit()
 
 
+def _planner(sentences, mats):
+    from app.services import ai
+
+    return ai.plan_shots(sentences, mats)
+
+
 def run_job(job_id: int, tts_provider: str | None = None) -> None:
     with _lock:
         with Session(engine) as s:
@@ -60,6 +66,9 @@ def run_job(job_id: int, tts_provider: str | None = None) -> None:
                 background=Path(data["background_path"]) if data["background_path"] else None,
                 opts=opts,
                 pace=data["pace"],
+                materials=[Path(m["path"]) for m in data["materials"]] or None,
+                material_notes=[m.get("note", "") for m in data["materials"]],
+                planner=_planner if data["ai_broll"] else None,
                 log=lambda line: _append_log(job_id, line),
             )
             _set(job_id, status="done", outputs=outputs)

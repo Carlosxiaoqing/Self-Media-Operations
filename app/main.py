@@ -413,6 +413,8 @@ def _save_upload(upload: UploadFile | None, dest_dir: Path, name: str) -> str:
 def create_video(title: str = Form(""), script_text: str = Form(""), voice_mode: str = Form("clone"),
                  tts_provider: str = Form(""), topic_id: int = Form(0), voice_ref: int = Form(0),
                  speech_rate: float = Form(1.0), pace: str = Form("natural"),
+                 materials: list[UploadFile] | None = None, material_notes: str = Form(""),
+                 ai_broll: bool = Form(False),
                  background: UploadFile | None = None, recording: UploadFile | None = None,
                  bgm: UploadFile | None = None, session: Session = Depends(get_session)):
     if not voice_ref:
@@ -427,6 +429,15 @@ def create_video(title: str = Form(""), script_text: str = Form(""), voice_mode:
     job.background_path = _save_upload(background, up, "background")
     job.recording_path = _save_upload(recording, up, "recording")
     job.bgm_path = _save_upload(bgm, up, "bgm")
+    notes = material_notes.splitlines()
+    saved = []
+    for i, f in enumerate(materials or []):
+        path = _save_upload(f, up, f"material_{i:02d}")
+        if path:
+            saved.append({"path": path, "note": notes[i].strip() if i < len(notes) else "",
+                          "name": f.filename})
+    job.materials = saved
+    job.ai_broll = ai_broll
     if voice_mode == "recording" and not job.recording_path:
         job.status, job.log = "failed", "录音模式需要上传录音文件"
     session.add(job)

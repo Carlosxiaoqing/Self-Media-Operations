@@ -19,7 +19,11 @@
 <label><input type="radio" name="voice_mode" value="recording"> 用我自己的整段录音（自动去停顿）</label>
 <label class="small" style="margin-left:22px">录音文件 <input type="file" name="recording" accept="audio/*,video/*"></label>
 <p><b>画面</b></p>
-<label class="small">背景素材（录屏/视频/图片，不传则用纯色底）<input type="file" name="background" accept="video/*,image/*"></label>
+<label class="small">画面素材（可多选：录屏、视频片段、截图、图片）<input type="file" name="materials" id="materials" accept="video/*,image/*" multiple></label>
+<div id="mat-notes" class="small"></div>
+<label class="small"><input type="checkbox" name="ai_broll" value="true" checked> AI 按文案给每句匹配画面（用你的 Claude 订阅；关闭则按上传顺序平均分配）</label>
+<p class="muted small">AI 会看每个素材的关键帧，讲到哪一步就切到对应画面。给素材写一句说明（比如「打开 ChatGPT 的录屏」）匹配会更准。横屏录屏会完整显示在中间、背景模糊填充，不会被裁掉。</p>
+<textarea name="material_notes" id="material_notes" style="display:none"></textarea>
 <label class="small">背景音乐（可选）<input type="file" name="bgm" accept="audio/*"></label>
 <p class="muted small">输出：抖音 1080×1920、小红书 1080×1440 两个版本 + SRT 字幕（可导入剪映精修）。使用克隆声音时画面右上角会加「AI合成声音」标识，发布时也请勾选平台的 AI 生成内容声明。</p>
 <button>开始生成</button>
@@ -30,6 +34,29 @@
 {% if v.status == 'done' %}<div class="two">
 {% for fmt, label in [('douyin','抖音 9:16'),('xhs','小红书 3:4')] %}{% if v.outputs.get(fmt) %}<div><p>{{ label }} · <a href="{{ media_url(v.outputs[fmt]) }}" download>下载</a></p><video controls preload="metadata" src="{{ media_url(v.outputs[fmt]) }}"></video></div>{% endif %}{% endfor %}
 </div><p><a href="{{ media_url(v.outputs.srt) }}" download>下载 SRT 字幕</a> · <a href="{{ media_url(v.outputs.voice) }}" download>下载配音</a></p>{% endif %}
+{% if v.outputs.get('shots') %}<details {{ 'open' if v.status == 'done' }}><summary class="small">分镜（{{ 'AI 匹配' if v.outputs.get('planned_by') == 'ai' else '按顺序分配' }}，{{ v.outputs.shots|length }} 个镜头）</summary>
+<table class="small"><tr><th>时间</th><th>文案</th><th>画面</th><th>说明</th></tr>
+{% for sh in v.outputs.shots %}<tr><td class="num">{{ '%.1f'|format(sh.t0) }}–{{ '%.1f'|format(sh.t1) }}s</td><td>{{ sh.text }}</td>
+<td>#{{ sh.material + 1 }} {{ (v.materials[sh.material].name if v.materials|length > sh.material and v.materials[sh.material].name else sh.file) }}{% if sh.start %} <span class="muted">从 {{ sh.start }}s</span>{% endif %}</td><td class="muted">{{ sh.reason }}</td></tr>{% endfor %}
+</table></details>{% endif %}
 {% if v.log %}<details {{ 'open' if v.status != 'done' }}><summary class="small">日志</summary><pre>{{ v.log }}</pre></details>{% endif %}
 </div>{% endfor %}
+<script>
+// 选择素材后，为每个文件生成一个说明输入框，提交时合并成一行一个
+(() => {
+  const input = document.getElementById('materials'), box = document.getElementById('mat-notes');
+  const hidden = document.getElementById('material_notes');
+  input.onchange = () => {
+    box.innerHTML = '';
+    [...input.files].forEach((f, i) => {
+      const row = document.createElement('div');
+      row.innerHTML = `<span class="tag">#${i + 1}</span> ${f.name} <input data-i="${i}" placeholder="这段素材是什么（可选）" style="width:220px">`;
+      box.appendChild(row);
+    });
+  };
+  input.form.addEventListener('submit', () => {
+    hidden.value = [...box.querySelectorAll('input')].map((x) => x.value.replace(/\n/g, ' ')).join('\n');
+  });
+})();
+</script>
 {% endblock %}

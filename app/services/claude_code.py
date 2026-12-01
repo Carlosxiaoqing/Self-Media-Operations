@@ -37,21 +37,24 @@ def _env() -> dict:
 
 
 def run(prompt: str, *, system: str = "", schema: dict | None = None, web: bool = False,
-        max_turns: int = 10, timeout: int = 900) -> dict:
+        read_dir: str | None = None, max_turns: int = 10, timeout: int = 900) -> dict:
     """执行一次 `claude -p`，返回它输出的 JSON（含 result / structured_output 等字段）。"""
     if not available():
         raise ClaudeCodeError(
             f"找不到 Claude Code 命令「{settings.claude_bin}」。请先安装 Claude Code 并运行一次 claude 完成登录，"
             "或在 .env 里设置 SMO_AI_BACKEND=api 改用 API Key")
-    tools = "WebSearch,WebFetch" if web else ""
+    # 结构化任务不需要任何工具；热点检索只开放联网搜索；看素材图只开放读文件（且工作目录限定在素材缩略图文件夹）
+    tools = "WebSearch,WebFetch" if web else ("Read" if read_dir else "")
     cmd = [settings.claude_bin, "-p", INSTRUCTION,
            "--output-format", "json",
-           "--tools", tools,                    # 结构化任务不需要任何工具；热点检索只开放联网搜索
+           "--tools", tools,
            "--permission-mode", "dontAsk",      # 无人值守：不在允许列表里的操作一律拒绝
            "--max-turns", str(max_turns),
            "--no-session-persistence"]
     if web:
         cmd += ["--allowedTools", tools]
+    elif read_dir:
+        cmd += ["--allowedTools", "Read(./**)"]  # 只允许读当前目录（素材缩略图文件夹）内的文件
     if system:
         cmd += ["--system-prompt", system]
     if schema:
@@ -59,7 +62,8 @@ def run(prompt: str, *, system: str = "", schema: dict | None = None, web: bool 
     if settings.claude_code_model:
         cmd += ["--model", settings.claude_code_model]
     try:
-        p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=_env())
+        p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=_env(),
+                           cwd=read_dir or None)
     except subprocess.TimeoutExpired as e:
         raise ClaudeCodeError(f"Claude Code 超过 {timeout // 60} 分钟没有返回，请稍后重试") from e
     out = (p.stdout or "").strip()
@@ -78,8 +82,8 @@ def run(prompt: str, *, system: str = "", schema: dict | None = None, web: bool 
     return data
 
 
-def structured(system: str, user: str, schema: dict) -> dict:
-    data = run(user, system=system, schema=schema)
+def structured(system: str, user: str, schema: dict, read_dir: str | None = None) -> dict:
+    data = run(user, system=system, schema=schema, read_dir=read_dir, max_turns=20 if read_dir else 10)
     obj = data.get("structured_output")
     if not isinstance(obj, dict):
         raise ClaudeCodeError("Claude Code 没有返回符合格式的结果，请重试")
