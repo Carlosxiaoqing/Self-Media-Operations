@@ -37,6 +37,9 @@ class Settings:
     gpt_sovits_url: str = field(default_factory=lambda: os.getenv("SMO_GPT_SOVITS_URL", "http://127.0.0.1:9880"))
     voice_ref_audio: str = field(default_factory=lambda: os.getenv("SMO_VOICE_REF_AUDIO", ""))
     voice_ref_text: str = field(default_factory=lambda: os.getenv("SMO_VOICE_REF_TEXT", ""))
+    # 公网访问（如 Cloudflare Tunnel）时的登录密码；SMO_REQUIRE_LOGIN=always 则本机访问也要登录
+    password: str = field(default_factory=lambda: os.getenv("SMO_PASSWORD", ""))
+    require_login: str = field(default_factory=lambda: os.getenv("SMO_REQUIRE_LOGIN", "remote"))
     font: str = field(default_factory=lambda: os.getenv("SMO_FONT", "WenQuanYi Zen Hei"))
 
     @property

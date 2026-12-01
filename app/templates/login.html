@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登录 · 自媒体工作台</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><main style="max-width:380px;margin-top:12vh">
+<div class="card"><h2>🎬 自媒体工作台</h2>
+<form method="post" action="/login"><input type="hidden" name="next" value="{{ next }}">
+<label>访问密码<input type="password" name="password" autofocus required style="width:100%"></label>
+{% if error %}<p class="status-failed small">{{ error }}</p>{% endif %}
+<p><button style="width:100%">登录</button></p></form></div>
+</main></body></html>

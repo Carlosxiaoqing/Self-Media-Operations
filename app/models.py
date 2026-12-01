@@ -139,3 +139,14 @@ class VideoJob(SQLModel, table=True):
     log: str = ""
     outputs: dict = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=now, sa_type=DateTime)
+
+
+class AiTask(SQLModel, table=True):
+    """后台执行的 AI 任务（避免经过 Cloudflare 等代理时因请求超过 100 秒被断开）。"""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    ref: str = Field(index=True)  # 例如 breakdown:12 / insights:12 / hot / script:3
+    label: str = ""
+    status: str = "running"  # running / done / failed
+    error: str = ""
+    created_at: datetime = Field(default_factory=now, sa_type=DateTime)
+    finished_at: Optional[datetime] = Field(default=None, sa_type=DateTime)

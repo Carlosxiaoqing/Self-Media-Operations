@@ -54,7 +54,15 @@
       box.appendChild(row);
     });
   };
-  input.form.addEventListener('submit', () => {
+  input.form.addEventListener('submit', (e) => {
+    // 通过 Cloudflare 公网访问时，单次上传不能超过 100MB（免费版限制）
+    const remote = !['127.0.0.1', 'localhost'].includes(location.hostname);
+    const total = [...input.form.querySelectorAll('input[type=file]')].flatMap((x) => [...x.files]).reduce((a, f) => a + f.size, 0);
+    if (remote && total > 95 * 1024 * 1024) {
+      e.preventDefault();
+      alert(`素材总大小 ${(total / 1048576).toFixed(0)}MB，通过公网地址上传最多约 95MB。\n请压缩/剪短素材，或在电脑上直接打开 http://127.0.0.1:8000 上传。`);
+      return;
+    }
     hidden.value = [...box.querySelectorAll('input')].map((x) => x.value.replace(/\n/g, ' ')).join('\n');
   });
 })();

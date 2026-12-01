@@ -1,8 +1,9 @@
-{% extends "base.html" %}{% block content %}
+{% extends "base.html" %}{% from "_macros.html" import task_status %}{% block content %}
 <div class="card"><h2>{{ topic.title }}</h2><p class="muted">{{ topic.angle }}</p>
 <form class="inline" method="post" action="/topics/{{ topic.id }}/status"><select name="status">
 {% for k,v in [('idea','待写'),('scripted','已出文案'),('produced','已出视频'),('published','已发布')] %}<option value="{{k}}" {{ 'selected' if topic.status==k }}>{{v}}</option>{% endfor %}
 </select> <button class="ghost">更新状态</button></form></div>
+{{ task_status(t_script) }}
 <div class="card"><h3>口播文案</h3>
 <form class="ai-form" method="post" action="/topics/{{ topic.id }}/script">
 <label>补充资料（可选：产品功能说明、你的实测步骤、要点…）<textarea name="context" rows="4"></textarea></label>

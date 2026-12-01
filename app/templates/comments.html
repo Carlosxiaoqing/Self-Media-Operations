@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import pf, insight_view %}{% block content %}
+{% extends "base.html" %}{% from "_macros.html" import pf, insight_view, task_status %}{% block content %}
 <div class="card"><h3>跨作品检索评论</h3>
 <form class="filters" method="get" action="/comments">
 <label>平台<select name="platform"><option value="">全部</option>{% for k,v in PLATFORMS.items() %}<option value="{{k}}" {{ 'selected' if platform==k }}>{{v}}</option>{% endfor %}</select></label>
@@ -12,6 +12,7 @@
 <input type="hidden" name="min_likes" value="{{ min_likes }}"><input type="hidden" name="benchmark_only" value="{{ 'true' if benchmark_only else 'false' }}">
 <button class="ai">对当前结果做 AI 洞察（最多 400 条）</button> <span class="loading-note muted small">分析中，约 30-60 秒…</span></form>
 </div>
+{{ task_status(t_insights) }}
 {% for ins in insights %}{{ insight_view(ins, request.url.path ~ '?' ~ request.url.query) }}{% endfor %}
 <div class="card"><table><tr><th>点赞</th><th>评论</th><th>来自作品</th></tr>
 {% for c, w in rows %}<tr><td class="num">{{ c.likes }}</td><td>{{ c.content }}<div class="muted small">{{ c.author_name }} {{ c.ip_location }}</div></td>

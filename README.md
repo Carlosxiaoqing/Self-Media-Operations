@@ -16,16 +16,66 @@
 
 ## 1. 安装运行
 
-需要 Python 3.11+ 和 ffmpeg（含 libass）。
+工作台运行在**你自己的电脑上**，浏览器打开 http://127.0.0.1:8000 使用。需要准备：
 
+| 软件 | Windows | macOS |
+|---|---|---|
+| Python 3.11+ | [python.org](https://www.python.org/downloads/) 下载安装，勾选 *Add Python to PATH* | `brew install python` |
+| ffmpeg | `winget install Gyan.FFmpeg` | `brew install ffmpeg` |
+| Claude Code（AI 功能） | 见下方「接入 Claude」 | 同左 |
+
+然后：
+
+- **Windows**：双击 `scripts\start.bat`
+- **macOS**：终端运行 `bash scripts/start.sh`
+
+第一次运行会自动安装依赖并生成 `.env` 配置文件（用记事本/文本编辑器打开填写）。启动后打开 http://127.0.0.1:8000 ，先在首页填写「我的账号定位」，AI 的所有产出都会参考它。
+
+### 公网访问（Cloudflare Tunnel）
+
+想在手机上、或者不在电脑前时也能用，可以用 Cloudflare Tunnel 给工作台接一个公网地址。工作台仍然跑在你电脑上（Claude 订阅、视频合成都在本机），Cloudflare 只负责把外网访问转进来，免费。
+
+**前提**：电脑要开着、工作台要在运行。
+
+**第 1 步：设置访问密码（必须）**
+在 `.env` 里填写 `SMO_PASSWORD=你的密码`，重启工作台。通过公网访问时要先输密码；没设密码时公网访问会被直接拒绝，避免别人用你的 Claude 订阅和阿里云额度。
+
+**第 2 步：安装 cloudflared**
+- Windows：`winget install Cloudflare.cloudflared`
+- macOS：`brew install cloudflared`
+
+**第 3 步：开启隧道**
+
+先试用（不需要 Cloudflare 账号）：
+- Windows：双击 `scripts\tunnel.bat`
+- macOS：`bash scripts/tunnel.sh`
+
+窗口里会出现 `https://xxxx.trycloudflare.com`，用手机打开、输入密码即可。这个地址**每次启动都会变**，只适合临时用。
+
+长期使用（固定地址，需要一个托管在 Cloudflare 上的域名）：
 ```bash
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env        # 填入 ANTHROPIC_API_KEY 等
-uvicorn app.main:app --port 8000
+cloudflared tunnel login                                  # 浏览器里授权你的 Cloudflare 账号
+cloudflared tunnel create smo                             # 创建名为 smo 的隧道
+cloudflared tunnel route dns smo studio.你的域名.com        # 绑定子域名
 ```
+在 `~/.cloudflared/config.yml`（Windows 为 `%USERPROFILE%\.cloudflared\config.yml`）写入：
+```yaml
+tunnel: smo
+credentials-file: <上一步 create 输出的 json 文件路径>
+ingress:
+  - hostname: studio.你的域名.com
+    service: http://127.0.0.1:8000
+  - service: http_status:404
+```
+之后运行 `scripts/tunnel.sh smo`（Windows：`scripts\tunnel.bat smo`），就能用 `https://studio.你的域名.com` 访问。
 
-打开 http://127.0.0.1:8000 ，先在首页填写「我的账号定位」，AI 的所有产出都会参考它。
+**更安全的做法（推荐）**：在 Cloudflare Zero Trust → Access 里给这个域名加一条规则，只允许你的邮箱登录（免费版支持 50 人）。这样别人连登录页都看不到，再加上工作台自己的密码，是两层保护。
+
+**注意**：
+- 通过公网上传素材，单次最多约 95MB（Cloudflare 免费版限制）。大文件请在电脑上直接打开 http://127.0.0.1:8000 上传
+- AI 任务（拆解、评论分析、热点、写文案）都在后台执行，页面会自动刷新，不受 Cloudflare 100 秒超时影响
+- 浏览器采集插件仍然连本机 http://127.0.0.1:8000，不经过公网
+- 用 Claude 订阅登录的方式只适合你自己用；不要把地址和密码给别人用，否则需要改成 API Key（见下）
 
 ### 接入 Claude（用你的 Claude 订阅，不需要 API Key）
 
@@ -129,10 +179,13 @@ app/
   services/metrics.py 爆款系数等指标与筛选
   services/ingest.py 入库去重、CSV 导入
   services/jobs.py   视频任务后台执行
+  services/tasks.py  AI 任务后台执行（避免代理超时）
+  auth.py            公网访问登录保护
   services/voices.py 录音样本预处理、复刻流程
   video/             配音(tts, cosyvoice)、字幕与停顿(subtitles)、ffmpeg 流水线(pipeline)
   templates/ static/ 页面
 extension/           Chrome 采集插件（Manifest V3）
+scripts/             一键启动、Cloudflare Tunnel 脚本（Windows .bat / macOS .sh）
 tests/               测试（pytest）
 ```
 

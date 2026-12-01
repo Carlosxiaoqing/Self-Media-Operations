@@ -15,11 +15,12 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from sqlmodel import Session, col, func, or_, select
 
+from app import auth
 from app.config import settings
 from app.db import get_session, init_db
 from app.models import PLATFORMS, Account, Comment, HotSearch, Insight, Profile, Topic, VideoJob, Voice, Work
 from app.parsers import detect_platform, parse_payload
-from app.services import ai, jobs, metrics, voices
+from app.services import ai, jobs, metrics, tasks, voices
 from app.services.ingest import parse_works_csv, save_batch
 
 BASE = Path(__file__).parent
@@ -33,6 +34,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="自媒体运营工作台", lifespan=lifespan)
+app.middleware("http")(auth.middleware)
 # 浏览器插件从 chrome-extension:// 发请求
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"^chrome-extension://.*$", allow_methods=["*"],
                    allow_headers=["*"])
@@ -78,6 +80,36 @@ def error_page(request: Request, message: str, back: str = "/"):
 
 def redirect(url: str) -> RedirectResponse:
     return RedirectResponse(url, status_code=303)
+
+
+# =========================================================================== 登录
+
+def _safe_next(target: str) -> str:
+    return target if target.startswith("/") and not target.startswith("//") else "/"
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/"):
+    return render(request, "login.html", next=_safe_next(next), error="")
+
+
+@app.post("/login")
+def login(request: Request, password: str = Form(""), next: str = Form("/")):
+    err = auth.check_password(request, password)
+    if err:
+        return templates.TemplateResponse(request, "login.html", {"next": _safe_next(next), "error": err},
+                                          status_code=401)
+    resp = redirect(_safe_next(next))
+    resp.set_cookie(auth.COOKIE, auth.make_token(), max_age=auth.MAX_AGE, httponly=True, samesite="lax",
+                    secure=auth.is_https(request))
+    return resp
+
+
+@app.get("/logout")
+def logout():
+    resp = redirect("/login")
+    resp.delete_cookie(auth.COOKIE)
+    return resp
 
 
 # =========================================================================== 插件采集 API
@@ -185,7 +217,9 @@ def work_detail(request: Request, wid: int, ckw: str = "", cmin: int = 0, csort:
     insights = session.exec(select(Insight).where(Insight.scope == f"{work.platform}:{work.work_id}")
                             .order_by(col(Insight.created_at).desc())).all()
     return render(request, "work_detail.html", work=work, comments=comments, total_comments=total_comments,
-                  account=account, insights=insights, ckw=ckw, cmin=cmin, csort=csort)
+                  account=account, insights=insights, ckw=ckw, cmin=cmin, csort=csort,
+                  t_breakdown=tasks.latest(session, f"breakdown:{wid}"),
+                  t_insights=tasks.latest(session, f"insights:{wid}"))
 
 
 def _work_comments(session: Session, work: Work) -> list[Comment]:
@@ -194,14 +228,14 @@ def _work_comments(session: Session, work: Work) -> list[Comment]:
 
 
 @app.post("/works/{wid}/breakdown")
-def work_breakdown(request: Request, wid: int, session: Session = Depends(get_session)):
-    work = session.get(Work, wid)
-    try:
-        work.breakdown = ai.breakdown_work(get_profile(session), work, _work_comments(session, work))
-    except ai.AIError as e:
-        return error_page(request, str(e), f"/works/{wid}")
-    session.add(work)
-    session.commit()
+def work_breakdown(wid: int):
+    def job(s: Session):
+        work = s.get(Work, wid)
+        work.breakdown = ai.breakdown_work(get_profile(s), work, _work_comments(s, work))
+        s.add(work)
+        s.commit()
+
+    tasks.submit(f"breakdown:{wid}", "爆款拆解", job)
     return redirect(f"/works/{wid}#breakdown")
 
 
@@ -212,13 +246,15 @@ def work_insights(request: Request, wid: int, session: Session = Depends(get_ses
     if not comments:
         return error_page(request, "这条作品还没有评论数据。请在浏览器里打开作品并展开评论区，插件会自动采集。",
                           f"/works/{wid}")
-    try:
-        result = ai.comment_insights(get_profile(session), work.title or work.desc[:40], comments)
-    except ai.AIError as e:
-        return error_page(request, str(e), f"/works/{wid}")
-    session.add(Insight(scope=f"{work.platform}:{work.work_id}", title=work.title or work.desc[:40],
-                        comment_count=len(comments), result=result))
-    session.commit()
+    def job(s: Session):
+        w = s.get(Work, wid)
+        cs = _work_comments(s, w)
+        result = ai.comment_insights(get_profile(s), w.title or w.desc[:40], cs)
+        s.add(Insight(scope=f"{w.platform}:{w.work_id}", title=w.title or w.desc[:40],
+                      comment_count=len(cs), result=result))
+        s.commit()
+
+    tasks.submit(f"insights:{wid}", "评论洞察", job)
     return redirect(f"/works/{wid}#insights")
 
 
@@ -283,7 +319,8 @@ def comments_page(request: Request, platform: str = "", keyword: str = "", min_l
     insights = session.exec(select(Insight).where(col(Insight.scope).startswith("search:"))
                             .order_by(col(Insight.created_at).desc()).limit(5)).all()
     return render(request, "comments.html", rows=rows, platform=platform, keyword=keyword, min_likes=min_likes,
-                  benchmark_only=benchmark_only, insights=insights)
+                  benchmark_only=benchmark_only, insights=insights,
+                  t_insights=tasks.latest(session, "comments_insights"))
 
 
 @app.post("/comments/insights")
@@ -297,12 +334,15 @@ def comments_insights(request: Request, platform: str = Form(""), keyword: str =
     if not comments:
         return error_page(request, "当前筛选条件下没有评论", f"/comments?{qs}")
     title = f"关键词「{keyword or '全部'}」的评论"
-    try:
-        result = ai.comment_insights(get_profile(session), title, comments)
-    except ai.AIError as e:
-        return error_page(request, str(e), f"/comments?{qs}")
-    session.add(Insight(scope=f"search:{qs}", title=title, comment_count=len(comments), result=result))
-    session.commit()
+    comment_ids = [c.id for c in comments]
+
+    def job(s: Session):
+        cs = s.exec(select(Comment).where(col(Comment.id).in_(comment_ids))).all()
+        result = ai.comment_insights(get_profile(s), title, list(cs))
+        s.add(Insight(scope=f"search:{qs}", title=title, comment_count=len(cs), result=result))
+        s.commit()
+
+    tasks.submit("comments_insights", "评论洞察", job)
     return redirect(f"/comments?{qs}")
 
 
@@ -311,17 +351,18 @@ def comments_insights(request: Request, platform: str = Form(""), keyword: str =
 @app.get("/hot", response_class=HTMLResponse)
 def hot_page(request: Request, session: Session = Depends(get_session)):
     searches = session.exec(select(HotSearch).order_by(col(HotSearch.created_at).desc()).limit(10)).all()
-    return render(request, "hot.html", searches=searches, profile=get_profile(session))
+    return render(request, "hot.html", searches=searches, profile=get_profile(session),
+                  t_hot=tasks.latest(session, "hot"))
 
 
 @app.post("/hot")
-def hot_search(request: Request, query: str = Form(...), days: int = Form(7), session: Session = Depends(get_session)):
-    try:
-        result = ai.hot_topics(get_profile(session), query, days)
-    except ai.AIError as e:
-        return error_page(request, str(e), "/hot")
-    session.add(HotSearch(query=query, result=result))
-    session.commit()
+def hot_search(query: str = Form(...), days: int = Form(7)):
+    def job(s: Session):
+        result = ai.hot_topics(get_profile(s), query, days)
+        s.add(HotSearch(query=query, result=result))
+        s.commit()
+
+    tasks.submit("hot", f"检索「{query}」", job)
     return redirect("/hot")
 
 
@@ -349,20 +390,20 @@ def topic_detail(request: Request, tid: int, session: Session = Depends(get_sess
     if not topic:
         raise HTTPException(404)
     vids = session.exec(select(VideoJob).where(VideoJob.topic_id == tid).order_by(col(VideoJob.id).desc())).all()
-    return render(request, "topic_detail.html", topic=topic, videos=vids)
+    return render(request, "topic_detail.html", topic=topic, videos=vids,
+                  t_script=tasks.latest(session, f"script:{tid}"))
 
 
 @app.post("/topics/{tid}/script")
-def topic_script(request: Request, tid: int, context: str = Form(""), seconds: int = Form(60),
-                 session: Session = Depends(get_session)):
-    topic = session.get(Topic, tid)
-    try:
-        topic.script = ai.write_script(get_profile(session), topic.title, topic.angle, context, seconds)
-    except ai.AIError as e:
-        return error_page(request, str(e), f"/topics/{tid}")
-    topic.status = "scripted"
-    session.add(topic)
-    session.commit()
+def topic_script(tid: int, context: str = Form(""), seconds: int = Form(60)):
+    def job(s: Session):
+        topic = s.get(Topic, tid)
+        topic.script = ai.write_script(get_profile(s), topic.title, topic.angle, context, seconds)
+        topic.status = "scripted"
+        s.add(topic)
+        s.commit()
+
+    tasks.submit(f"script:{tid}", "写文案", job)
     return redirect(f"/topics/{tid}")
 
 

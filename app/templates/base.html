@@ -12,6 +12,7 @@
 <a href="/topics" class="{{ 'on' if p.startswith('/topics') }}">选题库</a>
 <a href="/video" class="{{ 'on' if p.startswith('/video') }}">视频生成</a>
 <a href="/voice" class="{{ 'on' if p.startswith('/voice') }}">我的声音</a>
+{% if request.cookies.get('smo_session') %}<a href="/logout" style="margin-left:auto" class="small">退出登录</a>{% endif %}
 </nav>
 <main>{% block content %}{% endblock %}</main>
 <script>

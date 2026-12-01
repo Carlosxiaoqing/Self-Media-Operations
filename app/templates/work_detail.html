@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import pf, num, add_topic, insight_view %}{% block content %}
+{% extends "base.html" %}{% from "_macros.html" import pf, num, add_topic, insight_view, task_status %}{% block content %}
 {% set back = '/works/' ~ work.id %}
 <div class="card">
 <h2>{{ pf(work.platform) }} {{ work.title or work.desc[:40] }}</h2>
@@ -17,6 +17,7 @@
 <div><div class="muted">爆款系数</div><div class="stat">{{ viral_ratio(work) or '-' }}</div></div>
 </div></div>
 
+{{ task_status(t_breakdown) }}
 <div class="card" id="breakdown"><h3>AI 爆款拆解
 <form class="inline ai-form" method="post" action="/works/{{ work.id }}/breakdown"><button class="ai">{{ '重新拆解' if work.breakdown else '开始拆解' }}</button> <span class="loading-note muted small">分析中，约 30 秒…</span></form></h3>
 {% if work.breakdown %}{% set b = work.breakdown %}
@@ -38,6 +39,7 @@
 <div class="card"><h3>评论洞察（{{ total_comments }} 条已采集 / 平台显示 {{ work.comments }} 条）
 <form class="inline ai-form" method="post" action="/works/{{ work.id }}/insights"><button class="ai">分析评论区</button> <span class="loading-note muted small">分析中，约 30-60 秒…</span></form></h3>
 <p class="muted small">采集更多评论：在浏览器打开原作品，展开评论区并往下滚动，插件会自动收集加载出来的评论（含展开的回复）。</p></div>
+{{ task_status(t_insights) }}
 {% for ins in insights %}{{ insight_view(ins, back) }}{% endfor %}
 </div>
 

@@ -10,6 +10,10 @@ from pathlib import Path  # noqa: E402
 
 import pytest  # noqa: E402
 
+from app.services import tasks  # noqa: E402
+
+tasks.SYNC = True  # 测试里 AI 任务同步执行，便于断言
+
 FIX = Path(__file__).parent / "fixtures"
 
 

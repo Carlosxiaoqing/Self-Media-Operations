@@ -145,7 +145,9 @@ def test_ai_error_shows_message(client, load, monkeypatch):
     with Session(engine) as s:
         wid = s.exec(select(Work)).first().id
     r = client.post(f"/works/{wid}/breakdown")
-    assert r.status_code == 400 and "API Key" in r.text
+    assert r.status_code == 200
+    page = client.get(f"/works/{wid}").text
+    assert "爆款拆解失败" in page and "API Key" in page
 
 
 def test_insights_without_comments(client, load):
