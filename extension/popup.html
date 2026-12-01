@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<style>body{width:280px;font:13px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:12px}
+h3{margin:0 0 8px}.row{display:flex;justify-content:space-between}.ok{color:#16a34a}.bad{color:#dc2626}
+input[type=text]{width:100%;box-sizing:border-box;padding:4px}button{margin-top:6px}</style></head>
+<body><h3>采集助手</h3>
+<div class="row"><span>工作台</span><span id="status">检测中…</span></div>
+<div class="row"><span>新采集作品</span><b id="works">0</b></div>
+<div class="row"><span>新采集评论</span><b id="comments">0</b></div>
+<div class="row"><span>发送失败</span><b id="errors">0</b></div>
+<p><label><input type="checkbox" id="enabled"> 开启采集</label></p>
+<label>工作台地址<input type="text" id="backend"></label>
+<button id="save">保存</button> <button id="reset">计数清零</button> <button id="open">打开工作台</button>
+<p style="color:#6b7280">用法：正常浏览抖音/小红书，打开作品详情、展开并滚动评论区、进入作者主页，页面加载到的数据会自动同步。</p>
+<script src="popup.js"></script></body></html>

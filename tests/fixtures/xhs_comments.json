@@ -1,0 +1,8 @@
+{"code":0,"success":true,"data":{"cursor":"x","has_more":true,"comments":[
+ {"id":"c1","note_id":"66aa00000000000000000001","content":"第三个怎么收费呀","like_count":"230","create_time":1730001000000,
+  "ip_location":"上海","sub_comment_count":"2","user_info":{"user_id":"u1","nickname":"momo"},
+  "sub_comments":[{"id":"c1r1","note_id":"66aa00000000000000000001","content":"免费的","like_count":"12","create_time":1730002000000,
+   "ip_location":"浙江","user_info":{"user_id":"5f0000000000000000000001","nickname":"AI小红"},"target_comment":{"id":"c1"}}]},
+ {"id":"c2","note_id":"66aa00000000000000000001","content":"收藏了，求出教程","like_count":"1.1万","create_time":1730003000000,
+  "ip_location":"四川","sub_comment_count":"0","user_info":{"user_id":"u2","nickname":"小鹿"},"sub_comments":[]}
+]}}

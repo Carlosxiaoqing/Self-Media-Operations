@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% from "_macros.html" import pf, num %}{% block content %}
+<div class="grid">
+<div class="card"><div class="muted">已采集作品</div><div class="stat">{{ counts.works }}</div></div>
+<div class="card"><div class="muted">已采集评论</div><div class="stat">{{ counts.comments }}</div></div>
+<div class="card"><div class="muted">对标账号</div><div class="stat">{{ counts.benchmarks }}</div></div>
+<div class="card"><div class="muted">选题</div><div class="stat">{{ counts.topics }}</div></div>
+<div class="card"><div class="muted">生成视频</div><div class="stat">{{ counts.videos }}</div></div>
+</div>
+<div class="two">
+<div class="card"><h3>我的账号定位</h3><p class="muted small">AI 拆解、评论洞察、写文案时都会参考这里，写得越具体，产出越贴合。</p>
+<form method="post" action="/profile">
+<label>赛道定位<textarea name="niche" rows="2">{{ profile.niche }}</textarea></label>
+<label>目标人群<textarea name="audience" rows="2">{{ profile.audience }}</textarea></label>
+<label>人设与表达方式<textarea name="persona" rows="2">{{ profile.persona }}</textarea></label>
+<label>平台<input name="platforms" value="{{ profile.platforms }}"></label>
+<p><button>保存</button></p></form></div>
+<div class="card"><h3>工作流</h3>
+<ol>
+<li><b>采集</b>：装好浏览器插件，正常刷抖音/小红书，看到对标作品就点开、展开评论区，数据会自动进来。</li>
+<li><b>热点</b>：在「热点」页让 AI 联网检索最近值得追的话题。</li>
+<li><b>筛选</b>：在「作品筛选」按爆款系数/收藏比找值得学的作品，把作者设为对标。</li>
+<li><b>拆解 + 洞察</b>：一键 AI 拆解爆款结构；分析评论区找痛点 → 一键加入选题库。</li>
+<li><b>文案 → 视频</b>：选题生成口播稿，用克隆声音配音，自动出抖音/小红书两版视频。</li>
+<li><b>精修发布</b>：下载视频和 SRT 字幕，在剪映里微调，发布时勾选「AI 生成内容」声明。</li>
+</ol>
+<h3>最近采集</h3>
+<table>{% for w in recent %}<tr><td>{{ pf(w.platform) }}</td><td><a href="/works/{{ w.id }}">{{ (w.title or w.desc)[:30] or w.work_id }}</a></td><td class="num">{{ num(w.likes) }}赞</td></tr>
+{% else %}<tr><td class="muted">还没有数据，先装插件去刷一刷吧</td></tr>{% endfor %}</table>
+</div></div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% macro pf(platform) %}<span class="tag pf-{{ platform }}">{{ PLATFORMS.get(platform, platform) }}</span>{% endmacro %}
+
+{% macro num(n) %}{% if n is none %}-{% elif n >= 10000 %}{{ '%.1f'|format(n/10000) }}万{% else %}{{ n }}{% endif %}{% endmacro %}
+
+{% macro add_topic(title, angle, source, ref, back) %}
+<form class="inline" method="post" action="/topics">
+<input type="hidden" name="title" value="{{ title }}"><input type="hidden" name="angle" value="{{ angle }}">
+<input type="hidden" name="source" value="{{ source }}"><input type="hidden" name="source_ref" value="{{ ref }}">
+<input type="hidden" name="back" value="{{ back }}"><button class="ghost small">+ 选题库</button></form>
+{% endmacro %}
+
+{% macro insight_view(ins, back) %}
+<div class="card">
+<h3>{{ ins.title }} <span class="muted small">基于 {{ ins.comment_count }} 条评论 · {{ ins.created_at.strftime('%m-%d %H:%M') }}</span></h3>
+{% set r = ins.result %}
+<p>{{ r.summary }}</p>
+<div class="two"><div>
+<h4>评论聚类</h4>
+{% for c in r.clusters %}<div class="cluster"><b>{{ c.theme }}</b> <span class="tag">{{ c.kind }}</span> <span class="muted small">{{ c.share }}</span>
+{% for q in c.quotes %}<div class="quote">「{{ q }}」</div>{% endfor %}</div>{% endfor %}
+</div><div>
+<h4>💡 选题建议</h4>
+{% for t in r.topic_ideas %}<div class="cluster"><b>{{ t.title }}</b> {{ add_topic(t.title, t.angle, 'comment', ins.scope, back) }}
+<div class="small">{{ t.angle }}</div><div class="quote">依据：{{ t.evidence }}</div></div>{% endfor %}
+{% if r.faq %}<h4>高频问题</h4><ul>{% for q in r.faq %}<li>{{ q }}</li>{% endfor %}</ul>{% endif %}
+{% if r.product_signals %}<h4>💰 变现信号</h4><ul>{% for q in r.product_signals %}<li>{{ q }}</li>{% endfor %}</ul>{% endif %}
+</div></div></div>
+{% endmacro %}

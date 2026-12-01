@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}自媒体工作台{% endblock %}</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+{% set p = request.url.path %}
+<nav><span class="brand">🎬 自媒体工作台</span>
+<a href="/" class="{{ 'on' if p == '/' }}">概览</a>
+<a href="/hot" class="{{ 'on' if p.startswith('/hot') }}">热点</a>
+<a href="/works" class="{{ 'on' if p.startswith('/works') }}">作品筛选</a>
+<a href="/accounts" class="{{ 'on' if p.startswith('/accounts') }}">对标账号</a>
+<a href="/comments" class="{{ 'on' if p.startswith('/comments') }}">评论洞察</a>
+<a href="/topics" class="{{ 'on' if p.startswith('/topics') }}">选题库</a>
+<a href="/video" class="{{ 'on' if p.startswith('/video') }}">视频生成</a>
+</nav>
+<main>{% block content %}{% endblock %}</main>
+<script>
+// AI 请求需要几十秒，提交时给个提示并防止重复点击
+document.querySelectorAll('form.ai-form').forEach(f=>f.addEventListener('submit',()=>{f.classList.add('busy');f.querySelectorAll('button').forEach(b=>b.disabled=true)}));
+</script>
+</body></html>

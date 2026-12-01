@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% from "_macros.html" import add_topic %}{% block content %}
+<div class="card"><h3>AI 联网检索热点</h3>
+<form class="filters ai-form" method="post" action="/hot">
+<label>检索方向<input name="query" value="AI 工具 新功能 职场效率" style="width:320px" required></label>
+<label>时间范围<select name="days"><option value="3">近3天</option><option value="7" selected>近7天</option><option value="14">近14天</option></select></label>
+<button class="ai">开始检索</button> <span class="loading-note muted small">联网检索中，约 1-2 分钟…</span></form>
+<p class="muted small">AI 会联网搜索新闻、科技媒体和社交平台的公开信息，结合你的账号定位给出可追的热点和切入角度。抖音/小红书站内热榜需要登录查看，可在浏览器里刷热榜相关作品，由插件采集后到「作品筛选」里按发布时间排序查看。</p></div>
+{% for s in searches %}
+<div class="card"><h3>「{{ s.query }}」 <span class="muted small">{{ s.created_at.strftime('%m-%d %H:%M') }}</span></h3>
+{% if s.result.raw %}<pre>{{ s.result.raw }}</pre>{% endif %}
+<table>{% for it in s.result.get('items', []) %}<tr>
+<td style="width:36%"><b>{{ it.title }}</b> <span class="tag {{ 'hot' if it.heat=='高' }}">热度{{ it.heat }}</span><div class="small">{{ it.what }}</div>
+<div class="muted small">{{ it.date }} · {{ it.urgency }}</div></td>
+<td><div class="small">💡 {{ it.angle }}</div><div class="small">{% for u in it.sources %}<a href="{{ u }}" target="_blank" rel="noopener">来源{{ loop.index }}</a> {% endfor %}</div></td>
+<td>{{ add_topic(it.title, it.angle, 'hot', s.query, '/hot') }}</td></tr>{% endfor %}</table></div>
+{% endfor %}
+{% endblock %}

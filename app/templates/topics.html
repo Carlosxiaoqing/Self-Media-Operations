@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block content %}
+{% set labels = {'idea':'待写','scripted':'已出文案','produced':'已出视频','published':'已发布'} %}
+<div class="card"><form class="filters" method="post" action="/topics">
+<label>新选题<input name="title" required style="width:300px"></label><label>切入角度<input name="angle" style="width:300px"></label>
+<button>添加</button></form>
+<p>{% for k,v in [('','全部')] + labels.items()|list %}<a class="tag {{ 'bench' if status==k }}" href="/topics?status={{k}}">{{v}}</a> {% endfor %}</p></div>
+<div class="card"><table><tr><th>选题</th><th>来源</th><th>状态</th><th>创建</th><th></th></tr>
+{% for t in topics %}<tr><td><a href="/topics/{{ t.id }}"><b>{{ t.title }}</b></a><div class="muted small">{{ t.angle }}</div></td>
+<td class="small">{{ {'hot':'热点','comment':'评论洞察','benchmark':'对标拆解','manual':'手动'}.get(t.source, t.source) }}</td>
+<td>{{ labels.get(t.status, t.status) }}</td><td class="small">{{ t.created_at.strftime('%m-%d') }}</td>
+<td><form class="inline" method="post" action="/topics/{{ t.id }}/delete" onsubmit="return confirm('删除这个选题？')"><button class="ghost small">删除</button></form></td></tr>
+{% else %}<tr><td colspan="5" class="muted">选题库是空的。去热点、对标拆解、评论洞察里点「+ 选题库」吧</td></tr>{% endfor %}</table></div>
+{% endblock %}

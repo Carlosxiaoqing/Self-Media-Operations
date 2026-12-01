@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% from "_macros.html" import pf, num, add_topic, insight_view %}{% block content %}
+{% set back = '/works/' ~ work.id %}
+<div class="card">
+<h2>{{ pf(work.platform) }} {{ work.title or work.desc[:40] }}</h2>
+<p>{{ work.desc }}</p>
+<p>{% for t in work.tags %}<span class="tag">#{{ t }}</span>{% endfor %}</p>
+<p class="muted">作者：{{ work.author_name }}（{{ num(work.author_followers) }} 粉）
+{% if account %}<form class="inline" method="post" action="/accounts/{{ account.id }}/benchmark"><input type="hidden" name="back" value="{{ back }}">
+<button class="ghost small">{{ '取消对标' if account.is_benchmark else '设为对标账号' }}</button></form>{% endif %}
+· 发布 {{ work.publish_time.strftime('%Y-%m-%d %H:%M') if work.publish_time else '未知' }} · {{ '视频' if work.content_type=='video' else '图文' }}{% if work.duration_s %} {{ work.duration_s|round(0)|int }}秒{% endif %}
+· <a href="{{ work.url }}" target="_blank">打开原作品 ↗</a></p>
+<div class="grid">
+<div><div class="muted">点赞</div><div class="stat">{{ num(work.likes) }}</div></div>
+<div><div class="muted">评论</div><div class="stat">{{ num(work.comments) }}</div></div>
+<div><div class="muted">收藏</div><div class="stat">{{ num(work.collects) }}</div></div>
+<div><div class="muted">分享</div><div class="stat">{{ num(work.shares) }}</div></div>
+<div><div class="muted">爆款系数</div><div class="stat">{{ viral_ratio(work) or '-' }}</div></div>
+</div></div>
+
+<div class="card" id="breakdown"><h3>AI 爆款拆解
+<form class="inline ai-form" method="post" action="/works/{{ work.id }}/breakdown"><button class="ai">{{ '重新拆解' if work.breakdown else '开始拆解' }}</button> <span class="loading-note muted small">分析中，约 30 秒…</span></form></h3>
+{% if work.breakdown %}{% set b = work.breakdown %}
+<div class="two"><div>
+<p><b>钩子</b> <span class="tag">{{ b.hook_type }}</span><br>{{ b.hook }}</p>
+<p><b>选题类型</b>：{{ b.topic_type }}</p>
+<p><b>结构</b></p><ol>{% for s in b.structure %}<li>{{ s }}</li>{% endfor %}</ol>
+<p><b>标题公式</b>：{{ b.title_formula }}</p>
+</div><div>
+<p><b>为什么会爆</b></p><ul>{% for s in b.why_viral %}<li>{{ s }}</li>{% endfor %}</ul>
+<p><b>可借鉴</b></p><ul>{% for s in b.reusable_points %}<li>{{ s }}</li>{% endfor %}</ul>
+<p><b>💡 我可以做的选题</b></p>
+{% for t in b.my_topics %}<div class="cluster"><b>{{ t.title }}</b> {{ add_topic(t.title, t.angle, 'benchmark', work.platform ~ ':' ~ work.work_id, back) }}<div class="small">{{ t.angle }}</div></div>{% endfor %}
+</div></div>
+{% else %}<p class="muted">拆解开头钩子、结构、爆点和可复用的做法，并结合你的定位给出改写选题。</p>{% endif %}
+</div>
+
+<div id="insights">
+<div class="card"><h3>评论洞察（{{ total_comments }} 条已采集 / 平台显示 {{ work.comments }} 条）
+<form class="inline ai-form" method="post" action="/works/{{ work.id }}/insights"><button class="ai">分析评论区</button> <span class="loading-note muted small">分析中，约 30-60 秒…</span></form></h3>
+<p class="muted small">采集更多评论：在浏览器打开原作品，展开评论区并往下滚动，插件会自动收集加载出来的评论（含展开的回复）。</p></div>
+{% for ins in insights %}{{ insight_view(ins, back) }}{% endfor %}
+</div>
+
+<div class="card"><h3>评论列表</h3>
+<form class="filters" method="get"><label>关键词<input name="ckw" value="{{ ckw }}"></label>
+<label>最少点赞<input type="number" name="cmin" value="{{ cmin }}" style="width:90px"></label>
+<label>排序<select name="csort"><option value="likes">点赞</option><option value="time" {{ 'selected' if csort=='time' }}>时间</option></select></label><button>筛选</button></form>
+<table><tr><th>点赞</th><th>评论</th><th>用户</th><th>IP</th><th>时间</th></tr>
+{% for c in comments %}<tr><td class="num">{{ c.likes }}</td><td>{% if c.parent_id %}<span class="muted">↳ </span>{% endif %}{{ c.content }}{% if c.reply_count %} <span class="muted small">({{ c.reply_count }}回复)</span>{% endif %}</td>
+<td class="small">{{ c.author_name }}</td><td class="small">{{ c.ip_location }}</td><td class="small">{{ c.create_time.strftime('%m-%d %H:%M') if c.create_time else '' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">暂无评论</td></tr>{% endfor %}</table></div>
+{% endblock %}

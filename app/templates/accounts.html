@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% from "_macros.html" import pf, num %}{% block content %}
+<div class="card"><form class="filters" method="get">
+<label>平台<select name="platform"><option value="">全部</option>{% for k,v in PLATFORMS.items() %}<option value="{{k}}" {{ 'selected' if platform==k }}>{{v}}</option>{% endfor %}</select></label>
+<label><span><input type="checkbox" name="benchmark_only" value="true" {{ 'checked' if benchmark_only }}> 只看对标</span></label><button>筛选</button></form>
+<p class="muted small">采集到的作品作者会自动出现在这里。打开作者主页可采集粉丝数（用于计算爆款系数）和全部作品。建议挑 10-20 个「粉丝 1千-10万、近期有爆款」的同赛道账号做对标。</p></div>
+<div class="card"><table><tr><th>平台</th><th>账号</th><th>粉丝</th><th>已采作品</th><th>平均赞</th><th>最高赞</th><th>备注</th><th></th></tr>
+{% for a in accounts %}{% set s = work_stats[a.id] %}<tr>
+<td>{{ pf(a.platform) }}</td><td>{{ a.name or a.account_id }} {% if a.is_benchmark %}<span class="tag bench">对标</span>{% endif %}<div class="muted small">{{ a.bio[:40] }}</div></td>
+<td class="num">{{ num(a.followers) }}</td><td class="num">{{ s.n }}</td><td class="num">{{ num(s.avg_likes) }}</td><td class="num">{{ num(s.max_likes) }}</td>
+<td><input form="f{{a.id}}" name="note" value="{{ a.note }}" placeholder="比如：学他的开头" style="width:160px"></td>
+<td><form class="inline" method="post" action="/accounts/{{ a.id }}/benchmark" id="f{{a.id}}"><input type="hidden" name="back" value="/accounts">
+<button class="{{ 'ghost' if a.is_benchmark }}">{{ '取消对标' if a.is_benchmark else '设为对标' }}</button></form>
+<a class="small" href="/works?keyword={{ a.name|urlencode }}">作品</a></td></tr>
+{% else %}<tr><td colspan="8" class="muted">暂无账号</td></tr>{% endfor %}</table></div>
+{% endblock %}

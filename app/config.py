@@ -1,0 +1,45 @@
+"""全局配置：全部来自环境变量（可写在 .env 里）。"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def _load_dotenv(path: Path = Path(".env")) -> None:
+    """极简 .env 读取，避免额外依赖。已存在的环境变量优先。"""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip())
+
+
+_load_dotenv()
+
+
+@dataclass
+class Settings:
+    model: str = field(default_factory=lambda: os.getenv("SMO_MODEL", "claude-opus-5-5"))
+    data_dir: Path = field(default_factory=lambda: Path(os.getenv("SMO_DATA_DIR", "./data")))
+    tts_provider: str = field(default_factory=lambda: os.getenv("SMO_TTS_PROVIDER", "gpt_sovits"))
+    gpt_sovits_url: str = field(default_factory=lambda: os.getenv("SMO_GPT_SOVITS_URL", "http://127.0.0.1:9880"))
+    voice_ref_audio: str = field(default_factory=lambda: os.getenv("SMO_VOICE_REF_AUDIO", ""))
+    voice_ref_text: str = field(default_factory=lambda: os.getenv("SMO_VOICE_REF_TEXT", ""))
+    font: str = field(default_factory=lambda: os.getenv("SMO_FONT", "WenQuanYi Zen Hei"))
+
+    @property
+    def db_url(self) -> str:
+        return f"sqlite:///{self.data_dir / 'smo.db'}"
+
+    @property
+    def media_dir(self) -> Path:
+        return self.data_dir / "media"
+
+
+settings = Settings()
+settings.data_dir.mkdir(parents=True, exist_ok=True)
+settings.media_dir.mkdir(parents=True, exist_ok=True)

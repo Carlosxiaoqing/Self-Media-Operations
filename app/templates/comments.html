@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_macros.html" import pf, insight_view %}{% block content %}
+<div class="card"><h3>跨作品检索评论</h3>
+<form class="filters" method="get" action="/comments">
+<label>平台<select name="platform"><option value="">全部</option>{% for k,v in PLATFORMS.items() %}<option value="{{k}}" {{ 'selected' if platform==k }}>{{v}}</option>{% endfor %}</select></label>
+<label>关键词（空格分隔，任一命中）<input name="keyword" value="{{ keyword }}" placeholder="怎么 求 教程 多少钱" style="width:260px"></label>
+<label>最少点赞<input type="number" name="min_likes" value="{{ min_likes }}" style="width:90px"></label>
+<label><span><input type="checkbox" name="benchmark_only" value="true" {{ 'checked' if benchmark_only }}> 只看对标账号作品</span></label>
+<button>检索</button></form>
+<p class="muted small">小技巧：搜「怎么 如何 求 教程 链接 多少钱 能不能」这类词，能快速找到用户的真实需求和付费意愿。</p>
+<form class="ai-form" method="post" action="/comments/insights">
+<input type="hidden" name="platform" value="{{ platform }}"><input type="hidden" name="keyword" value="{{ keyword }}">
+<input type="hidden" name="min_likes" value="{{ min_likes }}"><input type="hidden" name="benchmark_only" value="{{ 'true' if benchmark_only else 'false' }}">
+<button class="ai">对当前结果做 AI 洞察（最多 400 条）</button> <span class="loading-note muted small">分析中，约 30-60 秒…</span></form>
+</div>
+{% for ins in insights %}{{ insight_view(ins, request.url.path ~ '?' ~ request.url.query) }}{% endfor %}
+<div class="card"><table><tr><th>点赞</th><th>评论</th><th>来自作品</th></tr>
+{% for c, w in rows %}<tr><td class="num">{{ c.likes }}</td><td>{{ c.content }}<div class="muted small">{{ c.author_name }} {{ c.ip_location }}</div></td>
+<td class="small">{% if w %}{{ pf(w.platform) }} <a href="/works/{{ w.id }}">{{ (w.title or w.desc)[:24] }}</a>{% else %}{{ c.work_id }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="3" class="muted">没有匹配的评论</td></tr>{% endfor %}</table></div>
+{% endblock %}

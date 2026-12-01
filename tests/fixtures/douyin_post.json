@@ -1,0 +1,10 @@
+{"status_code":0,"has_more":1,"aweme_list":[
+ {"aweme_id":"7400000000000000001","desc":"用AI三分钟写完周报，老板以为我加班了 #AI工具 #职场","create_time":1730000000,
+  "author":{"uid":"111","sec_uid":"MS4wLjABAAAA_test","nickname":"AI效率哥","follower_count":0},
+  "statistics":{"digg_count":52000,"comment_count":3100,"collect_count":21000,"share_count":8800,"play_count":0},
+  "video":{"duration":58000,"cover":{"url_list":["https://p3.example/cover.jpg"]}},
+  "text_extra":[{"hashtag_name":"AI工具"},{"hashtag_name":"职场"}]},
+ {"aweme_id":"7400000000000000002","desc":"5个免费AI工具合集","create_time":1730500000,"aweme_type":68,"images":[{}],
+  "author":{"uid":"111","sec_uid":"MS4wLjABAAAA_test","nickname":"AI效率哥"},
+  "statistics":{"digg_count":900,"comment_count":40,"collect_count":1200,"share_count":30}}
+]}

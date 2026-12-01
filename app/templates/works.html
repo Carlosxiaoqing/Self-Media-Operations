@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% from "_macros.html" import pf, num %}{% block content %}
+<div class="card">
+<form class="filters" method="get">
+<label>平台<select name="platform"><option value="">全部</option>{% for k,v in PLATFORMS.items() %}<option value="{{k}}" {{ 'selected' if f.platform==k }}>{{v}}</option>{% endfor %}</select></label>
+<label>关键词<input name="keyword" value="{{ f.keyword }}" placeholder="标题/文案/作者"></label>
+<label>类型<select name="content_type"><option value="">全部</option><option value="video" {{ 'selected' if f.content_type=='video' }}>视频</option><option value="image" {{ 'selected' if f.content_type=='image' }}>图文</option></select></label>
+<label>最少点赞<input type="number" name="min_likes" value="{{ f.min_likes }}" style="width:90px"></label>
+<label>最低爆款系数<input type="number" step="0.1" name="min_viral" value="{{ f.min_viral }}" style="width:80px"></label>
+<label>发布时间<select name="days"><option value="0">不限</option>{% for d in [3,7,30,90] %}<option value="{{d}}" {{ 'selected' if f.days==d }}>近{{d}}天</option>{% endfor %}</select></label>
+<label>排序<select name="sort">{% for k,v in [('likes','点赞'),('engagement','总互动'),('viral','爆款系数'),('collect_ratio','收藏/点赞'),('comment_ratio','评论/点赞'),('publish_time','发布时间'),('captured_at','采集时间')] %}<option value="{{k}}" {{ 'selected' if f.sort==k }}>{{v}}</option>{% endfor %}</select></label>
+<label><span><input type="checkbox" name="benchmark_only" value="true" {{ 'checked' if f.benchmark_only }}> 只看对标账号</span></label>
+<button>筛选</button>
+</form>
+<p class="muted small">爆款系数 = 总互动 ÷ 作者粉丝数（&gt;1 说明破圈，需先在「对标账号」页或作者主页采集到粉丝数）；收藏/点赞高 = 干货型；评论/点赞高 = 讨论型，评论区值得挖。</p>
+</div>
+<div class="card">
+<table><tr><th>平台</th><th>作品</th><th>作者</th><th>发布</th><th>点赞</th><th>评论</th><th>收藏</th><th>分享</th><th>爆款系数</th><th>收藏/赞</th><th>评论/赞</th></tr>
+{% for w in works %}{% set v = viral_ratio(w) %}<tr>
+<td>{{ pf(w.platform) }}</td>
+<td><a href="/works/{{ w.id }}">{{ (w.title or w.desc)[:40] or w.work_id }}</a>{% if w.breakdown %} <span class="tag">已拆解</span>{% endif %}</td>
+<td>{{ w.author_name }}<div class="muted small">{{ num(w.author_followers) }}粉</div></td>
+<td class="small">{{ w.publish_time.strftime('%Y-%m-%d') if w.publish_time else '-' }}</td>
+<td class="num">{{ num(w.likes) }}</td><td class="num">{{ num(w.comments) }}</td><td class="num">{{ num(w.collects) }}</td><td class="num">{{ num(w.shares) }}</td>
+<td class="num">{% if v is not none %}<span class="{{ 'tag hot' if v >= 1 }}">{{ v }}</span>{% else %}-{% endif %}</td>
+<td class="num">{{ collect_ratio(w) or '-' }}</td><td class="num">{{ comment_ratio(w) or '-' }}</td></tr>
+{% else %}<tr><td colspan="11" class="muted">没有符合条件的作品</td></tr>{% endfor %}</table>
+</div>
+<div class="card"><h3>导入 CSV</h3><p class="muted small">支持手动整理的表格，列名可用中文：平台、标题、链接、作者、粉丝数、发布时间、点赞、评论、收藏、分享、播放。</p>
+<form method="post" action="/import/csv" enctype="multipart/form-data"><select name="platform"><option value="douyin">默认抖音</option><option value="xhs">默认小红书</option></select>
+<input type="file" name="file" accept=".csv" required> <button>导入</button></form></div>
+{% endblock %}
